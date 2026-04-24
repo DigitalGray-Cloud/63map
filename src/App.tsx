@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Map, MapMarker, useKakaoLoader } from 'react-kakao-maps-sdk'
+import { useState, useEffect } from 'react'
+import { Map, MapMarker } from 'react-kakao-maps-sdk'
 import CategoryBar from './components/CategoryBar'
 import MapControls from './components/MapControls'
 import PlaceDetailCard from './components/PlaceDetailCard'
@@ -20,6 +20,8 @@ function getMarkerImage(category: Place['category']) {
   }
 }
 
+type KakaoReady = 'loading' | 'ready' | 'error'
+
 export default function App() {
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
   const [activeCategory, setActiveCategory] = useState<Category>('all')
@@ -27,11 +29,23 @@ export default function App() {
   const [isSkyview, setIsSkyview] = useState(false)
   const [level, setLevel] = useState(4)
   const [mapInstance, setMapInstance] = useState<kakao.maps.Map | null>(null)
+  const [kakaoReady, setKakaoReady] = useState<KakaoReady>('loading')
 
-  const [loading, error] = useKakaoLoader({
-    appkey: import.meta.env.VITE_KAKAO_MAP_KEY ?? '',
-    libraries: ['services'],
-  })
+  useEffect(() => {
+    const w = window as Window & { kakao?: { maps?: unknown } }
+    const check = () => {
+      if (w.kakao?.maps) {
+        setKakaoReady('ready')
+      } else {
+        setTimeout(check, 100)
+      }
+    }
+    check()
+    const timer = setTimeout(() => {
+      setKakaoReady(prev => prev === 'loading' ? 'error' : prev)
+    }, 10000)
+    return () => clearTimeout(timer)
+  }, [])
 
   const filteredPlaces = places.filter(p => {
     const matchCategory = activeCategory === 'all' || p.category === activeCategory
@@ -72,8 +86,6 @@ export default function App() {
     setIsSkyview(next)
   }
 
-  const noApiKey = !import.meta.env.VITE_KAKAO_MAP_KEY
-
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-gray-100">
       <CategoryBar
@@ -83,29 +95,15 @@ export default function App() {
         onSearchChange={setSearchQuery}
       />
 
-      {noApiKey || error ? (
-        <div className="w-full h-full flex flex-col items-center justify-center gap-4">
-          <div className="bg-white rounded-2xl shadow-lg p-8 max-w-sm mx-4 text-center">
-            <div className="text-5xl mb-4">🗺️</div>
-            <h2 className="text-xl font-bold text-gray-800 mb-2">카카오 지도 API 키 필요</h2>
-            <p className="text-sm text-gray-500 mb-4">
-              프로젝트 루트에 <code className="bg-gray-100 px-1.5 py-0.5 rounded text-xs">.env</code> 파일을 생성하고
-              카카오 디벨로퍼스에서 발급받은 키를 입력하세요.
-            </p>
-            <pre className="bg-gray-900 text-green-400 text-xs text-left rounded-xl p-4 font-mono">
-              VITE_KAKAO_MAP_KEY=발급받은_앱키
-            </pre>
-            <a
-              href="https://developers.kakao.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-4 inline-flex items-center gap-2 bg-yellow-400 hover:bg-yellow-500 text-gray-900 font-semibold px-5 py-2.5 rounded-xl text-sm transition-colors"
-            >
-              카카오 디벨로퍼스 열기 →
-            </a>
+      {kakaoReady === 'error' ? (
+        <div className="w-full h-full flex items-center justify-center">
+          <div className="bg-white rounded-2xl shadow-lg p-8 max-w-sm text-center">
+            <div className="text-4xl mb-3">⚠️</div>
+            <h2 className="text-lg font-bold text-red-600 mb-2">카카오 지도 로드 실패</h2>
+            <p className="text-xs text-gray-500">카카오 디벨로퍼스 → 플랫폼 → Web에<br/>현재 도메인이 등록되어 있는지 확인하세요.</p>
           </div>
         </div>
-      ) : loading ? (
+      ) : kakaoReady === 'loading' ? (
         <div className="w-full h-full flex items-center justify-center">
           <div className="flex flex-col items-center gap-3">
             <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
