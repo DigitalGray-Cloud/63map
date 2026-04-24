@@ -4,15 +4,14 @@ export interface Place {
   id: string
   name: string
   category: Exclude<Category, 'all'>
-  rating: number
-  reviewCount: number
-  reviewTotal: number
+  categoryName: string
   address: string
-  jibunAddress: string
+  roadAddress: string
   phone: string
-  thumbnail: string
+  placeUrl: string
   lat: number
   lng: number
+  distance?: string
 }
 
 export interface CategoryConfig {
@@ -22,4 +21,5 @@ export interface CategoryConfig {
   activeClass: string
   inactiveClass: string
   markerColor: string
+  kakaoCode: string
 }

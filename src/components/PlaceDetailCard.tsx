@@ -1,36 +1,31 @@
 import type { Place } from '../types'
+import { categories } from '../data/categories'
 
 interface Props {
   place: Place
   onClose: () => void
 }
 
-function StarRating({ rating }: { rating: number }) {
+function CategoryBadge({ category }: { category: Place['category'] }) {
+  const cat = categories.find(c => c.id === category)
   return (
-    <span className="inline-flex items-center">
-      {[1, 2, 3, 4, 5].map(i => (
-        <svg
-          key={i}
-          className={`w-4 h-4 ${i <= Math.round(rating) ? 'text-yellow-400' : 'text-gray-200'}`}
-          fill="currentColor"
-          viewBox="0 0 20 20"
-        >
-          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-        </svg>
-      ))}
+    <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full ${cat?.activeClass ?? 'bg-gray-200 text-gray-600'}`}>
+      {cat?.emoji} {cat?.label}
     </span>
   )
 }
 
 export default function PlaceDetailCard({ place, onClose }: Props) {
   const handleNavigate = () => {
-    const url = `https://map.kakao.com/link/to/${encodeURIComponent(place.name)},${place.lat},${place.lng}`
-    window.open(url, '_blank')
+    window.open(`https://map.kakao.com/link/to/${encodeURIComponent(place.name)},${place.lat},${place.lng}`, '_blank')
   }
 
   const handleCall = () => {
     window.location.href = `tel:${place.phone}`
   }
+
+  const catConfig = categories.find(c => c.id === place.category)
+  const color = catConfig?.markerColor ?? '#6B7280'
 
   return (
     <div className="absolute left-4 bottom-6 z-30 w-80 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden">
@@ -40,7 +35,7 @@ export default function PlaceDetailCard({ place, onClose }: Props) {
           <div className="flex items-center gap-2 min-w-0">
             <h2 className="text-lg font-bold text-gray-900 truncate">{place.name}</h2>
             <a
-              href={`https://map.kakao.com/link/map/${encodeURIComponent(place.name)},${place.lat},${place.lng}`}
+              href={place.placeUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="flex-shrink-0 text-blue-500 hover:text-blue-700"
@@ -60,58 +55,52 @@ export default function PlaceDetailCard({ place, onClose }: Props) {
           </button>
         </div>
 
-        {/* Rating */}
-        <div className="flex items-center gap-1.5 mt-1">
-          <span className="text-sm font-semibold text-yellow-500">{place.rating.toFixed(1)}</span>
-          <StarRating rating={place.rating} />
-          <span className="text-xs text-gray-400">({place.reviewCount}건) 리뷰 {place.reviewTotal}</span>
+        <div className="flex items-center gap-2 mt-1.5">
+          <CategoryBadge category={place.category} />
+          {place.distance && (
+            <span className="text-xs text-gray-400">{parseInt(place.distance) >= 1000 ? `${(parseInt(place.distance) / 1000).toFixed(1)}km` : `${place.distance}m`}</span>
+          )}
         </div>
       </div>
 
-      {/* Content with thumbnail */}
+      {/* Content */}
       <div className="px-4 pb-3 flex gap-3">
         <div className="flex-1 min-w-0 space-y-1.5">
-          {/* Address */}
+          {/* Road Address */}
           <div className="flex gap-2">
             <svg className="w-4 h-4 text-gray-400 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
             <div className="min-w-0">
-              <p className="text-xs text-gray-700 leading-snug">{place.address}</p>
-              <p className="text-xs text-gray-400 leading-snug">{place.jibunAddress}</p>
+              <p className="text-xs text-gray-700 leading-snug">{place.roadAddress || place.address}</p>
+              {place.roadAddress && <p className="text-xs text-gray-400 leading-snug">{place.address}</p>}
             </div>
           </div>
 
           {/* Phone */}
-          <div className="flex gap-2 items-center">
-            <svg className="w-4 h-4 text-gray-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-            </svg>
-            <button onClick={handleCall} className="text-xs text-blue-600 hover:underline font-medium">
-              {place.phone}
-            </button>
-          </div>
+          {place.phone && (
+            <div className="flex gap-2 items-center">
+              <svg className="w-4 h-4 text-gray-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+              </svg>
+              <button onClick={handleCall} className="text-xs text-blue-600 hover:underline font-medium">
+                {place.phone}
+              </button>
+            </div>
+          )}
 
-          {/* Links */}
           <div className="flex gap-2 text-xs text-blue-500">
-            <button className="hover:underline">상세보기</button>
-            <span className="text-gray-300">·</span>
-            <button className="hover:underline">정보 수정 제안</button>
+            <a href={place.placeUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">상세보기</a>
           </div>
         </div>
 
-        {/* Thumbnail */}
-        <div className="flex-shrink-0">
-          <img
-            src={place.thumbnail}
-            alt={place.name}
-            className="w-20 h-20 object-cover rounded-xl"
-            onError={e => {
-              const img = e.currentTarget
-              img.src = `https://placehold.co/80x80/e2e8f0/94a3b8?text=${encodeURIComponent(place.name[0])}`
-            }}
-          />
+        {/* Category Icon Thumbnail */}
+        <div
+          className="flex-shrink-0 w-20 h-20 rounded-xl flex items-center justify-center text-4xl"
+          style={{ backgroundColor: color + '20' }}
+        >
+          {catConfig?.emoji}
         </div>
       </div>
 
@@ -124,17 +113,14 @@ export default function PlaceDetailCard({ place, onClose }: Props) {
             </svg>
             <span className="text-xs">저장</span>
           </button>
-          <button className="flex flex-col items-center gap-1 text-gray-500 hover:text-gray-800 transition-colors">
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-            </svg>
-            <span className="text-xs">공유</span>
-          </button>
-          <button className="flex flex-col items-center gap-1 text-gray-500 hover:text-gray-800 transition-colors">
+          <button
+            onClick={() => navigator.clipboard.writeText(place.roadAddress || place.address)}
+            className="flex flex-col items-center gap-1 text-gray-500 hover:text-gray-800 transition-colors"
+          >
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
             </svg>
-            <span className="text-xs">복사</span>
+            <span className="text-xs">주소복사</span>
           </button>
         </div>
 

@@ -1,13 +1,12 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Map, MapMarker } from 'react-kakao-maps-sdk'
 import CategoryBar from './components/CategoryBar'
 import MapControls from './components/MapControls'
 import PlaceDetailCard from './components/PlaceDetailCard'
-import { places } from './data/places'
-import { categories } from './data/categories'
+import { categories, getCategoryByCode } from './data/categories'
 import type { Category, Place } from './types'
 
-const CENTER = { lat: 37.5220, lng: 126.9340 }
+const CENTER = { lat: 37.5208, lng: 126.9401 }
 
 function getMarkerImage(category: Place['category']) {
   const cat = categories.find(c => c.id === category)
@@ -24,12 +23,15 @@ type KakaoReady = 'loading' | 'ready' | 'error'
 
 export default function App() {
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
-  const [activeCategory, setActiveCategory] = useState<Category>('all')
+  const [activeCategory, setActiveCategory] = useState<Category>('restaurant')
   const [searchQuery, setSearchQuery] = useState('')
   const [isSkyview, setIsSkyview] = useState(false)
   const [level, setLevel] = useState(4)
   const [mapInstance, setMapInstance] = useState<kakao.maps.Map | null>(null)
   const [kakaoReady, setKakaoReady] = useState<KakaoReady>('loading')
+  const [places, setPlaces] = useState<Place[]>([])
+  const [isSearching, setIsSearching] = useState(false)
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     const w = window as Window & { kakao?: { maps?: unknown } }
@@ -47,14 +49,64 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [])
 
-  const filteredPlaces = places.filter(p => {
-    const matchCategory = activeCategory === 'all' || p.category === activeCategory
-    const matchSearch =
-      searchQuery === '' ||
-      p.name.includes(searchQuery) ||
-      p.address.includes(searchQuery)
-    return matchCategory && matchSearch
-  })
+  useEffect(() => {
+    if (kakaoReady !== 'ready') return
+
+    if (searchTimer.current) clearTimeout(searchTimer.current)
+
+    searchTimer.current = setTimeout(() => {
+      const ps = new kakao.maps.services.Places()
+      const center = new kakao.maps.LatLng(CENTER.lat, CENTER.lng)
+      setIsSearching(true)
+
+      const handleResult = (
+        data: kakao.maps.services.PlacesSearchResult,
+        status: kakao.maps.services.Status,
+      ) => {
+        setIsSearching(false)
+        if (status !== kakao.maps.services.Status.OK) {
+          setPlaces([])
+          return
+        }
+        setPlaces(data.map(p => ({
+          id: p.id,
+          name: p.place_name,
+          category: getCategoryByCode(String(p.category_group_code ?? '')).id as Place['category'],
+          categoryName: p.category_group_name || p.category_name,
+          address: p.address_name,
+          roadAddress: p.road_address_name,
+          phone: p.phone,
+          placeUrl: p.place_url,
+          lat: parseFloat(p.y),
+          lng: parseFloat(p.x),
+          distance: p.distance ?? undefined,
+        })))
+      }
+
+      const catConfig = categories.find(c => c.id === activeCategory) ?? categories[1]
+      const code = catConfig.kakaoCode
+
+      if (searchQuery.trim()) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ps.keywordSearch(searchQuery.trim(), handleResult, {
+          location: center,
+          radius: 2000,
+          ...(activeCategory !== 'all' && { category_group_code: code }),
+        } as any)
+      } else {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ps.categorySearch(code as any, handleResult, {
+          location: center,
+          radius: 1000,
+          sort: kakao.maps.services.SortBy.DISTANCE,
+        })
+      }
+    }, 300)
+
+    return () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current)
+    }
+  }, [kakaoReady, activeCategory, searchQuery])
 
   const handleZoomIn = () => {
     if (mapInstance) {
@@ -118,23 +170,26 @@ export default function App() {
           onCreate={m => setMapInstance(m)}
           onClick={() => setSelectedPlace(null)}
         >
-          {filteredPlaces.map(place => {
+          {places.map(place => {
             const img = getMarkerImage(place.category)
             return (
               <MapMarker
                 key={place.id}
                 position={{ lat: place.lat, lng: place.lng }}
-                image={{
-                  src: img.src,
-                  size: img.size,
-                  options: img.options,
-                }}
+                image={{ src: img.src, size: img.size, options: img.options }}
                 title={place.name}
                 onClick={() => setSelectedPlace(place)}
               />
             )
           })}
         </Map>
+      )}
+
+      {isSearching && kakaoReady === 'ready' && (
+        <div className="absolute top-32 left-1/2 -translate-x-1/2 z-30 bg-white rounded-full shadow-lg px-4 py-2 flex items-center gap-2">
+          <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+          <span className="text-sm text-gray-600">검색 중...</span>
+        </div>
       )}
 
       <MapControls
