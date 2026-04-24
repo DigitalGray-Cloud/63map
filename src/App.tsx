@@ -1,46 +1,63 @@
-import { useState, useEffect, useRef } from 'react'
-import { Map, MapMarker } from 'react-kakao-maps-sdk'
+import { useState, useEffect } from 'react'
+import { Map, CustomOverlayMap } from 'react-kakao-maps-sdk'
 import CategoryBar from './components/CategoryBar'
 import MapControls from './components/MapControls'
 import PlaceDetailCard from './components/PlaceDetailCard'
-import { categories, getCategoryByCode } from './data/categories'
-import type { Category, Place } from './types'
+import { useRestaurants } from './hooks/useRestaurants'
+import type { Restaurant } from './hooks/useRestaurants'
+import type { Category } from './types'
 
 const CENTER = { lat: 37.5208, lng: 126.9401 }
 
-function getMarkerImage(category: Place['category']) {
-  const cat = categories.find(c => c.id === category)
-  const color = cat?.markerColor ?? '#6B7280'
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='40' viewBox='0 0 32 40'><path d='M16 0C7.163 0 0 7.163 0 16c0 10 16 24 16 24s16-14 16-24C32 7.163 24.837 0 16 0z' fill='${color}'/><circle cx='16' cy='16' r='7' fill='white'/></svg>`
-  return {
-    src: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
-    size: { width: 32, height: 40 },
-    options: { offset: { x: 16, y: 40 } },
-  }
-}
-
 type KakaoReady = 'loading' | 'ready' | 'error'
 
+function RestaurantPin({ restaurant, selected, onClick }: {
+  restaurant: Restaurant
+  selected: boolean
+  onClick: () => void
+}) {
+  return (
+    <div
+      onClick={e => { e.stopPropagation(); onClick() }}
+      className="cursor-pointer flex flex-col items-center"
+      style={{ transform: 'translate(-50%, -100%)' }}
+    >
+      <div className={`relative w-10 h-10 rounded-full flex items-center justify-center shadow-lg border-2 transition-all duration-150 ${
+        selected
+          ? 'bg-orange-500 border-orange-700 scale-125 z-50'
+          : 'bg-white border-orange-400 hover:scale-110 hover:border-orange-500'
+      }`}>
+        <svg className={`w-5 h-5 ${selected ? 'text-white' : 'text-orange-500'}`} viewBox="0 0 24 24" fill="currentColor">
+          <path d="M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z"/>
+        </svg>
+      </div>
+      <div className={`mt-0.5 px-1.5 py-0.5 rounded text-xs font-bold shadow whitespace-nowrap max-w-28 truncate transition-all ${
+        selected ? 'bg-orange-500 text-white' : 'bg-white text-orange-600'
+      }`}>
+        {restaurant.name}
+      </div>
+    </div>
+  )
+}
+
 export default function App() {
-  const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
-  const [activeCategory, setActiveCategory] = useState<Category>('restaurant')
+  const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [isSkyview, setIsSkyview] = useState(false)
   const [level, setLevel] = useState(4)
   const [mapInstance, setMapInstance] = useState<kakao.maps.Map | null>(null)
   const [kakaoReady, setKakaoReady] = useState<KakaoReady>('loading')
-  const [places, setPlaces] = useState<Place[]>([])
-  const [isSearching, setIsSearching] = useState(false)
-  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const { restaurants, loading: dbLoading } = useRestaurants()
+
+  // 더미 카테고리 - 식당만 사용
+  const activeCategory: Category = 'restaurant'
 
   useEffect(() => {
     const w = window as Window & { kakao?: { maps?: unknown } }
     const check = () => {
-      if (w.kakao?.maps) {
-        setKakaoReady('ready')
-      } else {
-        setTimeout(check, 100)
-      }
+      if (w.kakao?.maps) { setKakaoReady('ready') }
+      else { setTimeout(check, 100) }
     }
     check()
     const timer = setTimeout(() => {
@@ -49,88 +66,25 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [])
 
-  useEffect(() => {
-    if (kakaoReady !== 'ready') return
-
-    if (searchTimer.current) clearTimeout(searchTimer.current)
-
-    searchTimer.current = setTimeout(() => {
-      const ps = new kakao.maps.services.Places()
-      const center = new kakao.maps.LatLng(CENTER.lat, CENTER.lng)
-      setIsSearching(true)
-
-      const handleResult = (
-        data: kakao.maps.services.PlacesSearchResult,
-        status: kakao.maps.services.Status,
-      ) => {
-        setIsSearching(false)
-        if (status !== kakao.maps.services.Status.OK) {
-          setPlaces([])
-          return
-        }
-        setPlaces(data.map(p => ({
-          id: p.id,
-          name: p.place_name,
-          category: getCategoryByCode(String(p.category_group_code ?? '')).id as Place['category'],
-          categoryName: p.category_group_name || p.category_name,
-          address: p.address_name,
-          roadAddress: p.road_address_name,
-          phone: p.phone,
-          placeUrl: p.place_url,
-          lat: parseFloat(p.y),
-          lng: parseFloat(p.x),
-          distance: p.distance ?? undefined,
-        })))
-      }
-
-      const catConfig = categories.find(c => c.id === activeCategory) ?? categories[1]
-      const code = catConfig.kakaoCode
-
-      if (searchQuery.trim()) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ps.keywordSearch(searchQuery.trim(), handleResult, {
-          location: center,
-          radius: 2000,
-          ...(activeCategory !== 'all' && { category_group_code: code }),
-        } as any)
-      } else {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ps.categorySearch(code as any, handleResult, {
-          location: center,
-          radius: 1000,
-          sort: kakao.maps.services.SortBy.DISTANCE,
-        })
-      }
-    }, 300)
-
-    return () => {
-      if (searchTimer.current) clearTimeout(searchTimer.current)
-    }
-  }, [kakaoReady, activeCategory, searchQuery])
+  const filteredRestaurants = restaurants.filter(r =>
+    searchQuery === '' ||
+    r.name.includes(searchQuery) ||
+    r.address.includes(searchQuery) ||
+    r.roadAddress?.includes(searchQuery)
+  )
 
   const handleZoomIn = () => {
-    if (mapInstance) {
-      const next = Math.max(1, level - 1)
-      mapInstance.setLevel(next)
-      setLevel(next)
-    }
+    if (mapInstance) { const n = Math.max(1, level - 1); mapInstance.setLevel(n); setLevel(n) }
   }
-
   const handleZoomOut = () => {
-    if (mapInstance) {
-      const next = Math.min(14, level + 1)
-      mapInstance.setLevel(next)
-      setLevel(next)
-    }
+    if (mapInstance) { const n = Math.min(14, level + 1); mapInstance.setLevel(n); setLevel(n) }
   }
-
   const handleCurrentLocation = () => {
     if (!mapInstance || !navigator.geolocation) return
-    navigator.geolocation.getCurrentPosition(pos => {
+    navigator.geolocation.getCurrentPosition(pos =>
       mapInstance.setCenter(new kakao.maps.LatLng(pos.coords.latitude, pos.coords.longitude))
-    })
+    )
   }
-
   const handleSkyview = () => {
     if (!mapInstance) return
     const next = !isSkyview
@@ -142,7 +96,7 @@ export default function App() {
     <div className="relative w-screen h-screen overflow-hidden bg-gray-100">
       <CategoryBar
         activeCategory={activeCategory}
-        onCategoryChange={cat => { setActiveCategory(cat); setSelectedPlace(null) }}
+        onCategoryChange={() => {}}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
       />
@@ -152,13 +106,13 @@ export default function App() {
           <div className="bg-white rounded-2xl shadow-lg p-8 max-w-sm text-center">
             <div className="text-4xl mb-3">⚠️</div>
             <h2 className="text-lg font-bold text-red-600 mb-2">카카오 지도 로드 실패</h2>
-            <p className="text-xs text-gray-500">카카오 디벨로퍼스 → 플랫폼 → Web에<br/>현재 도메인이 등록되어 있는지 확인하세요.</p>
+            <p className="text-xs text-gray-500">도메인이 카카오 디벨로퍼스에 등록되어 있는지 확인하세요.</p>
           </div>
         </div>
       ) : kakaoReady === 'loading' ? (
         <div className="w-full h-full flex items-center justify-center">
           <div className="flex flex-col items-center gap-3">
-            <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
+            <div className="w-10 h-10 border-4 border-orange-400 border-t-transparent rounded-full animate-spin" />
             <p className="text-gray-600 text-sm">지도 로딩 중...</p>
           </div>
         </div>
@@ -168,27 +122,41 @@ export default function App() {
           level={level}
           style={{ width: '100%', height: '100%' }}
           onCreate={m => setMapInstance(m)}
-          onClick={() => setSelectedPlace(null)}
+          onClick={() => setSelectedRestaurant(null)}
         >
-          {places.map(place => {
-            const img = getMarkerImage(place.category)
-            return (
-              <MapMarker
-                key={place.id}
-                position={{ lat: place.lat, lng: place.lng }}
-                image={{ src: img.src, size: img.size, options: img.options }}
-                title={place.name}
-                onClick={() => setSelectedPlace(place)}
+          {filteredRestaurants.map(r => (
+            <CustomOverlayMap
+              key={r.id}
+              position={{ lat: r.lat, lng: r.lng }}
+              zIndex={selectedRestaurant?.id === r.id ? 10 : 1}
+            >
+              <RestaurantPin
+                restaurant={r}
+                selected={selectedRestaurant?.id === r.id}
+                onClick={() => setSelectedRestaurant(r)}
               />
-            )
-          })}
+            </CustomOverlayMap>
+          ))}
         </Map>
       )}
 
-      {isSearching && kakaoReady === 'ready' && (
+      {/* DB 로딩 / 빈 상태 */}
+      {kakaoReady === 'ready' && dbLoading && (
         <div className="absolute top-32 left-1/2 -translate-x-1/2 z-30 bg-white rounded-full shadow-lg px-4 py-2 flex items-center gap-2">
-          <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-          <span className="text-sm text-gray-600">검색 중...</span>
+          <div className="w-4 h-4 border-2 border-orange-400 border-t-transparent rounded-full animate-spin" />
+          <span className="text-sm text-gray-600">식당 정보 불러오는 중...</span>
+        </div>
+      )}
+      {kakaoReady === 'ready' && !dbLoading && restaurants.length === 0 && (
+        <div className="absolute top-32 left-1/2 -translate-x-1/2 z-30 bg-white rounded-xl shadow-lg px-4 py-3 text-sm text-gray-500">
+          데이터 동기화가 필요합니다. Cloud Function을 실행해주세요.
+        </div>
+      )}
+
+      {/* 식당 수 표시 */}
+      {kakaoReady === 'ready' && !dbLoading && restaurants.length > 0 && (
+        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 bg-white/90 backdrop-blur rounded-full shadow px-3 py-1.5 text-xs text-gray-600 font-medium">
+          🍽️ 63빌딩 근처 식당 {filteredRestaurants.length}개
         </div>
       )}
 
@@ -200,10 +168,10 @@ export default function App() {
         onSkyview={handleSkyview}
       />
 
-      {selectedPlace && (
+      {selectedRestaurant && (
         <PlaceDetailCard
-          place={selectedPlace}
-          onClose={() => setSelectedPlace(null)}
+          restaurant={selectedRestaurant}
+          onClose={() => setSelectedRestaurant(null)}
         />
       )}
     </div>

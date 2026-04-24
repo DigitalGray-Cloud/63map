@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>63 MAP — 여의도 맛집 지도</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    /* ─── Reset ─────────────────────────────────────── */
+    *, *::before, *::after {
+      margin: 0; padding: 0; box-sizing: border-box;
+    }
+
+    body {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont,
+        'Apple SD Gothic Neo', 'Pretendard', 'Segoe UI', sans-serif;
+    }
+
+    /* ─── 상단 헤더 ─────────────────────────────────── */
+    #header {
+      flex-shrink: 0;
+      height: 52px;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.4);
+      z-index: 1000;
+      user-select: none;
+    }
+
+    #header .logo {
+      color: #fbbf24;
+      font-size: 1.15rem;
+    }
+
+    #header .subtitle {
+      color: #94a3b8;
+      font-size: 0.8rem;
+      font-weight: 400;
+    }
+
+    /* ─── 지도 컨테이너 ─────────────────────────────── */
+    #map {
+      flex: 1;
+      width: 100%;
+      position: relative;
+    }
+
+    /* ─── 카테고리 필터 패널 ─────────────────────────── */
+    #filter-panel {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      z-index: 900;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .filter-btn {
+      padding: 8px 18px;
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background: #fff;
+      color: #374151;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.18);
+      transition: all 0.18s ease;
+      min-width: 80px;
+      text-align: center;
+      outline: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .filter-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 5px 14px rgba(0,0,0,0.22);
+    }
+
+    /* 활성 상태 – 카테고리별 색상 */
+    .filter-btn.active                       { color: #fff; border-color: transparent; }
+    .filter-btn.active[data-category="전체"] { background: #0f172a; }
+    .filter-btn.active[data-category="한식"] { background: #ef4444; }
+    .filter-btn.active[data-category="양식"] { background: #3b82f6; }
+    .filter-btn.active[data-category="카페"] { background: #8b5cf6; }
+
+    /* ─── 범례 ──────────────────────────────────────── */
+    #legend {
+      position: absolute;
+      bottom: 28px;
+      right: 14px;
+      z-index: 900;
+      background: rgba(255,255,255,0.95);
+      backdrop-filter: blur(6px);
+      border-radius: 14px;
+      padding: 10px 14px;
+      box-shadow: 0 3px 14px rgba(0,0,0,0.15);
+      font-size: 0.78rem;
+    }
+
+    #legend .legend-title {
+      font-weight: 700;
+      color: #1e293b;
+      margin-bottom: 7px;
+    }
+
+    .legend-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 5px 0;
+      color: #475569;
+    }
+
+    .legend-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* ─── 팝업 스타일 ───────────────────────────────── */
+    .leaflet-popup-content-wrapper {
+      border-radius: 16px !important;
+      box-shadow: 0 6px 28px rgba(0,0,0,0.16) !important;
+      padding: 0 !important;
+      overflow: hidden;
+    }
+
+    .leaflet-popup-content {
+      margin: 0 !important;
+      width: auto !important;
+    }
+
+    .leaflet-popup-tip-container {
+      margin-top: -1px;
+    }
+
+    .popup-wrap {
+      width: 260px;
+      font-family: inherit;
+    }
+
+    /* 팝업 상단 컬러 배너 */
+    .popup-banner {
+      padding: 12px 16px 10px;
+      color: #fff;
+    }
+
+    .popup-banner .badge {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      background: rgba(255,255,255,0.25);
+      border-radius: 999px;
+      padding: 2px 9px;
+      margin-bottom: 5px;
+      letter-spacing: 0.3px;
+    }
+
+    .popup-banner .rest-name {
+      font-size: 1.05rem;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+
+    /* 팝업 본문 */
+    .popup-body {
+      padding: 12px 16px;
+    }
+
+    .popup-menu-box {
+      background: #f8fafc;
+      border-radius: 10px;
+      padding: 9px 12px;
+      margin-bottom: 9px;
+    }
+
+    .popup-menu-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 3px;
+    }
+
+    .popup-menu-text {
+      font-size: 0.84rem;
+      color: #1e293b;
+      font-weight: 600;
+    }
+
+    .popup-desc {
+      font-size: 0.78rem;
+      color: #64748b;
+      line-height: 1.55;
+      margin-bottom: 12px;
+    }
+
+    /* 팝업 버튼 */
+    .popup-btns {
+      display: flex;
+      gap: 8px;
+    }
+
+    .popup-btn {
+      flex: 1;
+      padding: 9px 6px;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    }
+
+    .popup-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.18);
+    }
+
+    .btn-view  { background: #1e293b; color: #fff; }
+    .btn-book  { background: #fbbf24; color: #1e293b; }
+
+    /* ─── 마커 기본 DOM 스타일 ──────────────────────── */
+    .map-pin {
+      width: 34px;
+      height: 34px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      border: 3px solid #fff;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.28);
+      transition: transform 0.15s ease;
+    }
+
+    /* ─── 모바일 대응 ────────────────────────────────── */
+    @media (max-width: 480px) {
+      #header         { font-size: 0.9rem; height: 48px; }
+      #filter-panel   { top: 10px; left: 10px; gap: 6px; }
+      .filter-btn     { padding: 7px 14px; font-size: 0.78rem; min-width: 70px; }
+      .popup-wrap     { width: 230px; }
+      #legend         { bottom: 20px; right: 10px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 상단 헤더 -->
+  <header id="header">
+    <span class="logo">63 MAP</span>
+    <span style="color:#475569">|</span>
+    <span class="subtitle">여의도 맛집 지도</span>
+  </header>
+
+  <!-- 지도 -->
+  <div id="map">
+
+    <!-- 카테고리 필터 (지도 위 좌측) -->
+    <div id="filter-panel">
+      <button class="filter-btn active" data-category="전체">전체</button>
+      <button class="filter-btn"        data-category="한식">🍚 한식</button>
+      <button class="filter-btn"        data-category="양식">🍝 양식</button>
+      <button class="filter-btn"        data-category="카페">☕ 카페</button>
+    </div>
+
+    <!-- 범례 -->
+    <div id="legend">
+      <div class="legend-title">카테고리</div>
+      <div class="legend-row">
+        <div class="legend-dot" style="background:#ef4444"></div>한식
+      </div>
+      <div class="legend-row">
+        <div class="legend-dot" style="background:#3b82f6"></div>양식
+      </div>
+      <div class="legend-row">
+        <div class="legend-dot" style="background:#8b5cf6"></div>카페
+      </div>
+    </div>
+
+  </div><!-- /#map -->
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    // ─────────────────────────────────────────────────────────────
+    // 1) 식당 데이터 (63빌딩 반경 ~500m 내 샘플)
+    // ─────────────────────────────────────────────────────────────
+    const restaurants = [
+      {
+        id: 1,
+        name: "여의도 갈비집",
+        lat: 37.5201,
+        lng: 126.9397,
+        category: "한식",
+        menu: "한우 갈비탕, 갈비찜, 육회비빔밥",
+        desc: "30년 전통의 한우 전문 갈비집. 여의도 직장인들이 즐겨 찾는 단골 맛집.",
+      },
+      {
+        id: 2,
+        name: "비빔밥 명가",
+        lat: 37.5183,
+        lng: 126.9393,
+        category: "한식",
+        menu: "돌솥비빔밥, 된장찌개, 제육볶음",
+        desc: "국산 재료로 정성껏 만드는 정통 비빔밥 전문점. 점심 정식 인기.",
+      },
+      {
+        id: 3,
+        name: "삼겹살 원조",
+        lat: 37.5209,
+        lng: 126.9413,
+        category: "한식",
+        menu: "제주 흑돼지 삼겹살, 목살, 물냉면",
+        desc: "숯불에 구워주는 두툼한 제주 흑돼지. 식사 후 냉면은 필수.",
+      },
+      {
+        id: 4,
+        name: "파스타 하우스",
+        lat: 37.5186,
+        lng: 126.9419,
+        category: "양식",
+        menu: "트러플 크림파스타, 오일파스타, 리조또",
+        desc: "이탈리아 현지 레시피로 만드는 수제 파스타. 와인 페어링 추천.",
+      },
+      {
+        id: 5,
+        name: "63 스테이크",
+        lat: 37.5197,
+        lng: 126.9433,
+        category: "양식",
+        menu: "안심 스테이크, 립아이, 와규 버거",
+        desc: "63빌딩 야경과 함께 즐기는 프리미엄 스테이크. 예약 필수.",
+      },
+      {
+        id: 6,
+        name: "카페 한강뷰",
+        lat: 37.5202,
+        lng: 126.9424,
+        category: "카페",
+        menu: "플랫화이트, 딸기 라떼, 크로플",
+        desc: "한강이 한눈에 보이는 루프탑 카페. 브런치 메뉴도 운영 중.",
+      },
+      {
+        id: 7,
+        name: "브런치 & 커피",
+        lat: 37.5188,
+        lng: 126.9382,
+        category: "카페",
+        menu: "에그베네딕트, 아보카도 토스트, 콜드브루",
+        desc: "여의도 직장인들의 아침을 책임지는 브런치 카페. 오전 11시 오픈.",
+      },
+    ];
+
+    // ─────────────────────────────────────────────────────────────
+    // 2) 카테고리 → 색상 매핑
+    // ─────────────────────────────────────────────────────────────
+    const COLORS = {
+      "한식": "#ef4444",
+      "양식": "#3b82f6",
+      "카페": "#8b5cf6",
+    };
+
+    // ─────────────────────────────────────────────────────────────
+    // 3) 지도 초기화
+    // ─────────────────────────────────────────────────────────────
+    const map = L.map("map", {
+      center: [37.5194, 126.9407], // 63빌딩 좌표
+      zoom: 16,
+      zoomControl: true,
+    });
+
+    // OpenStreetMap 타일
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 19,
+    }).addTo(map);
+
+    // 63빌딩 중심 마커 (참고용)
+    const centerIcon = L.divIcon({
+      className: "",
+      html: `
+        <div style="
+          background:#0f172a;
+          color:#fbbf24;
+          font-size:11px;
+          font-weight:800;
+          padding:5px 10px;
+          border-radius:999px;
+          border:2px solid #fbbf24;
+          box-shadow:0 2px 10px rgba(0,0,0,0.4);
+          white-space:nowrap;
+        ">63빌딩</div>`,
+      iconAnchor: [30, 14],
+      popupAnchor: [0, -16],
+    });
+    L.marker([37.5194, 126.9407], { icon: centerIcon })
+      .bindPopup("<b>63빌딩</b><br>서울 영등포구 여의도동")
+      .addTo(map);
+
+    // ─────────────────────────────────────────────────────────────
+    // 4) 커스텀 핀 아이콘 생성
+    // ─────────────────────────────────────────────────────────────
+    function makeIcon(category) {
+      const color = COLORS[category] || "#888";
+      return L.divIcon({
+        className: "",
+        html: `<div class="map-pin" style="background:${color};"></div>`,
+        iconSize:   [34, 34],
+        iconAnchor: [17, 34],   // 핀 뾰족한 끝이 좌표에 닿도록
+        popupAnchor:[0, -36],
+      });
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // 5) 팝업 HTML 빌더
+    // ─────────────────────────────────────────────────────────────
+    function makePopup(r) {
+      const color = COLORS[r.category] || "#888";
+      return `
+        <div class="popup-wrap">
+          <div class="popup-banner" style="background:${color};">
+            <div class="badge">${r.category}</div>
+            <div class="rest-name">${r.name}</div>
+          </div>
+          <div class="popup-body">
+            <div class="popup-menu-box">
+              <div class="popup-menu-label">대표 메뉴</div>
+              <div class="popup-menu-text">${r.menu}</div>
+            </div>
+            <p class="popup-desc">${r.desc}</p>
+            <div class="popup-btns">
+              <button class="popup-btn btn-view"
+                onclick="alert('${r.name} 전체 메뉴\\n\\n• ${r.menu.split(', ').join('\\n• ')}')">
+                메뉴 보기
+              </button>
+              <button class="popup-btn btn-book"
+                onclick="alert('예약 기능은 준비 중입니다!\\n빠르게 준비할게요 😊')">
+                예약하기
+              </button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // 6) 마커 생성 및 지도에 추가
+    // ─────────────────────────────────────────────────────────────
+    const markerList = restaurants.map(r => {
+      const marker = L.marker([r.lat, r.lng], { icon: makeIcon(r.category) })
+        .bindPopup(makePopup(r), { maxWidth: 300, minWidth: 260 })
+        .addTo(map);
+
+      return { marker, category: r.category };
+    });
+
+    // ─────────────────────────────────────────────────────────────
+    // 7) 카테고리 필터 이벤트
+    // ─────────────────────────────────────────────────────────────
+    let activeFilter = "전체";
+
+    document.querySelectorAll(".filter-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const selected = btn.dataset.category;
+        if (selected === activeFilter) return; // 같은 버튼 재클릭 무시
+        activeFilter = selected;
+
+        // 버튼 활성 상태 갱신
+        document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+
+        // 마커 표시 / 숨김
+        markerList.forEach(({ marker, category }) => {
+          if (selected === "전체" || selected === category) {
+            marker.addTo(map);
+          } else {
+            map.removeLayer(marker);
+            marker.closePopup();
+          }
+        });
+      });
+    });
+  </script>
+</body>
+</html>
