@@ -43,19 +43,24 @@ const https_1 = require("firebase-functions/v2/https");
 const axios_1 = __importDefault(require("axios"));
 admin.initializeApp();
 const db = admin.firestore();
-// 63빌딩 중심 좌표 및 주변 그리드 포인트 (약 400m 간격)
 const SEARCH_POINTS = [
-    { lat: 37.5208, lng: 126.9401 }, // 63빌딩 중심
-    { lat: 37.5240, lng: 126.9401 }, // 북
-    { lat: 37.5176, lng: 126.9401 }, // 남
-    { lat: 37.5208, lng: 126.9450 }, // 동
-    { lat: 37.5208, lng: 126.9352 }, // 서
-    { lat: 37.5240, lng: 126.9450 }, // 북동
-    { lat: 37.5240, lng: 126.9352 }, // 북서
-    { lat: 37.5176, lng: 126.9450 }, // 남동
-    { lat: 37.5176, lng: 126.9352 }, // 남서
+    { lat: 37.5208, lng: 126.9401 },
+    { lat: 37.5240, lng: 126.9401 },
+    { lat: 37.5176, lng: 126.9401 },
+    { lat: 37.5208, lng: 126.9450 },
+    { lat: 37.5208, lng: 126.9352 },
+    { lat: 37.5240, lng: 126.9450 },
+    { lat: 37.5240, lng: 126.9352 },
+    { lat: 37.5176, lng: 126.9450 },
+    { lat: 37.5176, lng: 126.9352 },
 ];
 const CENTER = { lat: 37.5208, lng: 126.9401 };
+const PLACE_TYPES = [
+    { placeType: 'restaurant', label: '맛집', kakaoCode: 'FD6' },
+    { placeType: 'cafe', label: '카페', kakaoCode: 'CE7' },
+    { placeType: 'convenience', label: '편의시설', kakaoCode: 'CS2' },
+    { placeType: 'attraction', label: '관광명소', kakaoCode: 'AT4' },
+];
 function calcDistance(lat, lng) {
     const dlat = (lat - CENTER.lat) * 111000;
     const dlng = (lng - CENTER.lng) * 88000;
@@ -72,17 +77,20 @@ function normalizeMainCategory(categoryName = '') {
         return '양식';
     return '기타';
 }
-function isReachableRestaurant(r) {
-    const text = [r.place_name, r.address_name, r.road_address_name].filter(Boolean).join(' ');
-    return !r.address_name?.startsWith('서울 동작구') && !text.includes('노량진');
+function isExcludedSnackShop(place) {
+    return place.category_name?.includes('떡,한과') || place.place_name?.includes('떡집');
 }
-async function fetchPagedRestaurants(lat, lng, radius = 500) {
+function isReachablePlace(place) {
+    const text = [place.place_name, place.address_name, place.road_address_name].filter(Boolean).join(' ');
+    return !isExcludedSnackShop(place) && !place.address_name?.startsWith('서울 동작구') && !text.includes('노량진');
+}
+async function fetchPagedPlaces(kakaoCode, lat, lng, radius = 500) {
     const REST_KEY = process.env.KAKAO_REST_KEY ?? '';
     const results = [];
     for (let page = 1; page <= 3; page++) {
         try {
             const res = await axios_1.default.get('https://dapi.kakao.com/v2/local/search/category.json', {
-                params: { category_group_code: 'FD6', x: lng, y: lat, radius, page, size: 15, sort: 'distance' },
+                params: { category_group_code: kakaoCode, x: lng, y: lat, radius, page, size: 15, sort: 'distance' },
                 headers: { Authorization: `KakaoAK ${REST_KEY}` },
                 timeout: 8000,
             });
@@ -91,7 +99,7 @@ async function fetchPagedRestaurants(lat, lng, radius = 500) {
                 break;
         }
         catch (e) {
-            console.error(`fetchPagedRestaurants error page=${page}`, e);
+            console.error(`fetchPagedPlaces error code=${kakaoCode} page=${page}`, e);
             break;
         }
         await sleep(200);
@@ -118,69 +126,85 @@ async function fetchPlacePhoto(placeId) {
         return null;
     }
 }
-function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
-async function syncAllRestaurants() {
+function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+async function clearPlaces() {
+    const snap = await db.collection('places').get();
+    for (let i = 0; i < snap.docs.length; i += 450) {
+        const batch = db.batch();
+        for (const doc of snap.docs.slice(i, i + 450))
+            batch.delete(doc.ref);
+        await batch.commit();
+    }
+    return snap.size;
+}
+async function syncAllPlaces() {
     const REST_KEY = process.env.KAKAO_REST_KEY ?? '';
     if (!REST_KEY)
         throw new Error('KAKAO_REST_KEY secret not configured');
-    // 각 그리드 포인트에서 식당 수집 후 중복 제거
+    const deleted = await clearPlaces();
+    console.log(`[63map] cleared ${deleted} existing places`);
     const seen = new Set();
     const all = [];
-    for (const pt of SEARCH_POINTS) {
-        const results = await fetchPagedRestaurants(pt.lat, pt.lng);
-        for (const r of results) {
-            if (!isReachableRestaurant(r))
-                continue;
-            if (!seen.has(r.id)) {
-                seen.add(r.id);
-                all.push(r);
+    for (const type of PLACE_TYPES) {
+        let typeCount = 0;
+        for (const pt of SEARCH_POINTS) {
+            const results = await fetchPagedPlaces(type.kakaoCode, pt.lat, pt.lng);
+            for (const place of results) {
+                const docId = `${type.placeType}_${place.id}`;
+                if (!isReachablePlace(place) || seen.has(docId))
+                    continue;
+                seen.add(docId);
+                all.push({ ...place, docId, placeType: type.placeType });
+                typeCount += 1;
             }
+            await sleep(300);
         }
-        await sleep(300);
+        console.log(`[63map] ${type.label} ${typeCount} places collected`);
     }
-    console.log(`[63map] 총 ${all.length}개 고유 식당 수집`);
-    // Firestore에 저장 (100개씩 배치)
     const BATCH = 100;
     for (let i = 0; i < all.length; i += BATCH) {
         const batch = db.batch();
         const chunk = all.slice(i, i + BATCH);
-        for (const r of chunk) {
-            const lat = parseFloat(r.y);
-            const lng = parseFloat(r.x);
-            const photoUrl = await fetchPlacePhoto(r.id);
+        for (const place of chunk) {
+            const lat = parseFloat(place.y);
+            const lng = parseFloat(place.x);
+            const photoUrl = await fetchPlacePhoto(place.id);
             await sleep(80);
-            batch.set(db.collection('restaurants').doc(r.id), {
-                id: r.id,
-                name: r.place_name,
-                categoryName: r.category_name,
-                mainCategory: normalizeMainCategory(r.category_name),
-                address: r.address_name,
-                roadAddress: r.road_address_name,
-                phone: r.phone,
-                placeUrl: r.place_url,
+            const data = {
+                id: place.docId,
+                kakaoId: place.id,
+                name: place.place_name,
+                placeType: place.placeType,
+                categoryName: place.category_name,
+                address: place.address_name,
+                roadAddress: place.road_address_name,
+                phone: place.phone,
+                placeUrl: place.place_url,
                 photoUrl,
                 lat,
                 lng,
                 distance: calcDistance(lat, lng),
                 isCustom: false,
                 updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-            }, { merge: true });
+            };
+            if (place.placeType === 'restaurant') {
+                data.mainCategory = normalizeMainCategory(place.category_name);
+            }
+            batch.set(db.collection('places').doc(place.docId), data);
         }
         await batch.commit();
-        console.log(`[63map] batch ${Math.floor(i / BATCH) + 1} committed`);
+        console.log(`[63map] places batch ${Math.floor(i / BATCH) + 1} committed`);
     }
     return all.length;
 }
-// 매일 새벽 3시 (KST) 자동 실행
-exports.scheduledSync = (0, scheduler_1.onSchedule)({ schedule: '0 18 * * *', timeZone: 'UTC', secrets: ['KAKAO_REST_KEY'], region: 'asia-northeast3' }, async () => { await syncAllRestaurants(); });
-// 수동 트리거 (초기 데이터 로드 및 강제 갱신)
+exports.scheduledSync = (0, scheduler_1.onSchedule)({ schedule: '0 18 * * *', timeZone: 'UTC', secrets: ['KAKAO_REST_KEY'], region: 'asia-northeast3' }, async () => { await syncAllPlaces(); });
 exports.manualSync = (0, https_1.onRequest)({ secrets: ['KAKAO_REST_KEY'], region: 'asia-northeast3', cors: true }, async (req, res) => {
     if (req.method !== 'POST') {
         res.status(405).send('Method Not Allowed');
         return;
     }
     try {
-        const count = await syncAllRestaurants();
+        const count = await syncAllPlaces();
         res.json({ success: true, count });
     }
     catch (e) {

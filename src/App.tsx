@@ -4,55 +4,66 @@ import CategoryBar from './components/CategoryBar'
 import MapControls from './components/MapControls'
 import PlaceDetailCard from './components/PlaceDetailCard'
 import TodayMenuRecommender from './components/TodayMenuRecommender'
-import { useRestaurants } from './hooks/useRestaurants'
-import type { Restaurant } from './hooks/useRestaurants'
+import { usePlaces } from './hooks/usePlaces'
+import type { Place, Restaurant } from './hooks/usePlaces'
 import type { Category } from './types'
 
 const CENTER = { lat: 37.5208, lng: 126.9401 }
 
 type KakaoReady = 'loading' | 'ready' | 'error'
 
-function RestaurantPin({ restaurant, selected, onClick }: {
-  restaurant: Restaurant
+const PLACE_STYLE: Record<Exclude<Category, 'all'>, { color: string; border: string; emoji: string }> = {
+  restaurant: { color: '#f97316', border: '#ea580c', emoji: '🍽️' },
+  cafe: { color: '#22c55e', border: '#16a34a', emoji: '☕' },
+  convenience: { color: '#3b82f6', border: '#2563eb', emoji: '🏪' },
+  attraction: { color: '#a855f7', border: '#9333ea', emoji: '🏛️' },
+}
+
+function PlacePin({ place, selected, onClick }: {
+  place: Place
   selected: boolean
   onClick: () => void
 }) {
+  const style = PLACE_STYLE[place.placeType]
+
   return (
     <div
       onClick={e => { e.stopPropagation(); onClick() }}
       className="cursor-pointer flex flex-col items-center"
       style={{ transform: 'translate(-50%, -100%)' }}
     >
-      <div className={`relative w-10 h-10 rounded-full flex items-center justify-center shadow-lg border-2 transition-all duration-150 ${
-        selected
-          ? 'bg-orange-500 border-orange-700 scale-125 z-50'
-          : 'bg-white border-orange-400 hover:scale-110 hover:border-orange-500'
-      }`}>
-        <svg className={`w-5 h-5 ${selected ? 'text-white' : 'text-orange-500'}`} viewBox="0 0 24 24" fill="currentColor">
-          <path d="M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z"/>
-        </svg>
+      <div
+        className="relative w-10 h-10 rounded-full flex items-center justify-center shadow-lg border-2 transition-all duration-150 hover:scale-110"
+        style={{
+          background: selected ? style.color : '#ffffff',
+          borderColor: selected ? style.border : style.color,
+          transform: selected ? 'scale(1.25)' : undefined,
+          zIndex: selected ? 50 : undefined,
+        }}
+      >
+        <span className="text-xl" aria-hidden="true">{style.emoji}</span>
       </div>
-      <div className={`mt-0.5 px-1.5 py-0.5 rounded text-xs font-bold shadow whitespace-nowrap max-w-28 truncate transition-all ${
-        selected ? 'bg-orange-500 text-white' : 'bg-white text-orange-600'
-      }`}>
-        {restaurant.name}
+      <div
+        className="mt-0.5 px-1.5 py-0.5 rounded text-xs font-bold shadow whitespace-nowrap max-w-28 truncate transition-all"
+        style={{ background: selected ? style.color : '#ffffff', color: selected ? '#ffffff' : style.color }}
+      >
+        {place.name}
       </div>
     </div>
   )
 }
 
 export default function App() {
-  const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null)
+  const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [isSkyview, setIsSkyview] = useState(false)
   const [level, setLevel] = useState(4)
   const [mapInstance, setMapInstance] = useState<kakao.maps.Map | null>(null)
   const [kakaoReady, setKakaoReady] = useState<KakaoReady>('loading')
 
-  const { restaurants, loading: dbLoading } = useRestaurants()
+  const [activeCategory, setActiveCategory] = useState<Category>('restaurant')
 
-  // 더미 카테고리 - 식당만 사용
-  const activeCategory: Category = 'restaurant'
+  const { places, loading: dbLoading } = usePlaces()
 
   useEffect(() => {
     const w = window as Window & { kakao?: { maps?: unknown } }
@@ -67,11 +78,18 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [])
 
-  const filteredRestaurants = restaurants.filter(r =>
-    searchQuery === '' ||
-    r.name.includes(searchQuery) ||
-    r.address.includes(searchQuery) ||
-    r.roadAddress?.includes(searchQuery)
+  const filteredPlaces = places.filter(place => {
+    const matchesCategory = activeCategory === 'all' || place.placeType === activeCategory
+    const matchesSearch = searchQuery === '' ||
+      place.name.includes(searchQuery) ||
+      place.address.includes(searchQuery) ||
+      place.roadAddress?.includes(searchQuery)
+
+    return matchesCategory && matchesSearch
+  })
+
+  const restaurants = places.filter((place): place is Restaurant =>
+    place.placeType === 'restaurant' && Boolean(place.mainCategory),
   )
 
   const handleZoomIn = () => {
@@ -94,7 +112,7 @@ export default function App() {
   }
 
   const handleRecommendationPick = (restaurant: Restaurant) => {
-    setSelectedRestaurant(restaurant)
+    setSelectedPlace(restaurant)
     if (mapInstance) {
       mapInstance.panTo(new kakao.maps.LatLng(restaurant.lat, restaurant.lng))
     }
@@ -104,7 +122,7 @@ export default function App() {
     <div className="relative w-screen h-screen overflow-hidden bg-gray-100">
       <CategoryBar
         activeCategory={activeCategory}
-        onCategoryChange={() => {}}
+        onCategoryChange={setActiveCategory}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
       />
@@ -130,18 +148,18 @@ export default function App() {
           level={level}
           style={{ width: '100%', height: '100%' }}
           onCreate={m => setMapInstance(m)}
-          onClick={() => setSelectedRestaurant(null)}
+          onClick={() => setSelectedPlace(null)}
         >
-          {filteredRestaurants.map(r => (
+          {filteredPlaces.map(place => (
             <CustomOverlayMap
-              key={r.id}
-              position={{ lat: r.lat, lng: r.lng }}
-              zIndex={selectedRestaurant?.id === r.id ? 10 : 1}
+              key={place.id}
+              position={{ lat: place.lat, lng: place.lng }}
+              zIndex={selectedPlace?.id === place.id ? 10 : 1}
             >
-              <RestaurantPin
-                restaurant={r}
-                selected={selectedRestaurant?.id === r.id}
-                onClick={() => setSelectedRestaurant(r)}
+              <PlacePin
+                place={place}
+                selected={selectedPlace?.id === place.id}
+                onClick={() => setSelectedPlace(place)}
               />
             </CustomOverlayMap>
           ))}
@@ -155,16 +173,16 @@ export default function App() {
           <span className="text-sm text-gray-600">식당 정보 불러오는 중...</span>
         </div>
       )}
-      {kakaoReady === 'ready' && !dbLoading && restaurants.length === 0 && (
+      {kakaoReady === 'ready' && !dbLoading && places.length === 0 && (
         <div className="absolute top-32 left-1/2 -translate-x-1/2 z-30 bg-white rounded-xl shadow-lg px-4 py-3 text-sm text-gray-500">
-          데이터 동기화가 필요합니다. Cloud Function을 실행해주세요.
+          장소 데이터 동기화가 필요합니다. Cloud Function을 실행해주세요.
         </div>
       )}
 
-      {/* 식당 수 표시 */}
-      {kakaoReady === 'ready' && !dbLoading && restaurants.length > 0 && (
+      {/* 장소 수 표시 */}
+      {kakaoReady === 'ready' && !dbLoading && places.length > 0 && (
         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 bg-white/90 backdrop-blur rounded-full shadow px-3 py-1.5 text-xs text-gray-600 font-medium">
-          🍽️ 63빌딩 근처 식당 {filteredRestaurants.length}개
+          63빌딩 근처 장소 {filteredPlaces.length}개
         </div>
       )}
 
@@ -182,10 +200,10 @@ export default function App() {
         onSkyview={handleSkyview}
       />
 
-      {selectedRestaurant && (
+      {selectedPlace && (
         <PlaceDetailCard
-          restaurant={selectedRestaurant}
-          onClose={() => setSelectedRestaurant(null)}
+          place={selectedPlace}
+          onClose={() => setSelectedPlace(null)}
         />
       )}
     </div>

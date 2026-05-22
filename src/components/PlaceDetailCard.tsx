@@ -1,11 +1,11 @@
-import type { Restaurant } from '../hooks/useRestaurants'
+import type { Place } from '../hooks/usePlaces'
 
 interface Props {
-  restaurant: Restaurant
+  place: Place
   onClose: () => void
 }
 
-export default function PlaceDetailCard({ restaurant: r, onClose }: Props) {
+export default function PlaceDetailCard({ place: r, onClose }: Props) {
   const handleNavigate = () =>
     window.open(`https://map.kakao.com/link/to/${encodeURIComponent(r.name)},${r.lat},${r.lng}`, '_blank')
 

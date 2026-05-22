@@ -1,17 +1,23 @@
 export type Category = 'all' | 'restaurant' | 'cafe' | 'convenience' | 'attraction'
 
+export type PlaceType = Exclude<Category, 'all'>
+
 export interface Place {
   id: string
+  kakaoId: string
   name: string
-  category: Exclude<Category, 'all'>
+  placeType: PlaceType
   categoryName: string
+  mainCategory?: '한식' | '중식' | '분식' | '양식' | '기타'
   address: string
   roadAddress: string
   phone: string
   placeUrl: string
+  photoUrl: string | null
   lat: number
   lng: number
-  distance?: string
+  distance: number
+  isCustom: boolean
 }
 
 export interface CategoryConfig {
