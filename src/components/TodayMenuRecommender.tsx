@@ -9,6 +9,7 @@ type Props = {
   restaurants: Restaurant[]
   loading: boolean
   onPick: (restaurant: Restaurant) => void
+  onOpenChange?: (open: boolean) => void
 }
 
 const PREFERENCES: Array<{ value: Preference; emoji: string; label: string }> = [
@@ -38,7 +39,7 @@ function pickRandom<T>(items: T[]): T {
   return items[Math.floor(Math.random() * items.length)]
 }
 
-export default function TodayMenuRecommender({ restaurants, loading, onPick }: Props) {
+export default function TodayMenuRecommender({ restaurants, loading, onPick, onOpenChange }: Props) {
   const [open, setOpen] = useState(false)
   const [preference, setPreference] = useState<Preference>('전체')
   const [distanceFilter, setDistanceFilter] = useState<DistanceFilter>('전체')
@@ -72,10 +73,15 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick }: P
     timeoutRef.current = null
   }
 
+  const setPanelOpen = (next: boolean) => {
+    setOpen(next)
+    onOpenChange?.(next)
+  }
+
   const recommend = () => {
     if (loading || candidates.length === 0 || rolling) return
     clearTimers()
-    setOpen(true)
+    setPanelOpen(true)
     setPicked(null)
     setCelebrating(false)
     setRolling(true)
@@ -101,11 +107,11 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick }: P
   }
 
   return (
-    <div className="absolute right-4 top-1/2 -translate-y-1/2 z-30 flex flex-col items-end gap-3 pointer-events-none max-sm:right-3 max-sm:top-auto max-sm:bottom-24 max-sm:translate-y-0">
+    <div className="absolute right-4 top-24 z-30 flex flex-col items-end gap-2 pointer-events-none max-sm:right-3 max-sm:top-28">
       <button
         type="button"
-        onClick={() => setOpen(v => !v)}
-        className="pointer-events-auto flex min-h-14 w-28 items-center justify-center gap-2 rounded-full bg-orange-500 px-4 py-2 text-white shadow-xl shadow-orange-500/30 ring-4 ring-white/80 transition hover:bg-orange-600 active:scale-95 max-sm:w-32"
+        onClick={() => setPanelOpen(!open)}
+        className="pointer-events-auto flex min-h-12 w-36 items-center justify-center gap-2 rounded-full bg-orange-500 px-4 py-2 text-white shadow-xl shadow-orange-500/30 ring-4 ring-white/80 transition hover:bg-orange-600 active:scale-95 max-sm:w-36"
         aria-label="오늘의 식당 추천"
         title="오늘의 식당 추천"
       >
@@ -116,7 +122,7 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick }: P
           <path d="M18 3v18" />
           <path d="M14 7a4 4 0 0 1 4-4" />
         </svg>
-        <span className="text-sm font-black leading-4">오늘 식당추천</span>
+        <span className="whitespace-nowrap text-sm font-black leading-4">식당 추천</span>
       </button>
 
       {open && (
@@ -135,7 +141,7 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick }: P
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={() => setPanelOpen(false)}
                 className="flex h-7 w-7 items-center justify-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
                 aria-label="추천 패널 닫기"
               >

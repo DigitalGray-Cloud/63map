@@ -4,6 +4,7 @@ import CategoryBar from './components/CategoryBar'
 import MapControls from './components/MapControls'
 import PlaceDetailCard from './components/PlaceDetailCard'
 import TodayMenuRecommender from './components/TodayMenuRecommender'
+import OpinionBoard from './components/OpinionBoard'
 import { usePlaces } from './hooks/usePlaces'
 import type { Place, Restaurant } from './hooks/usePlaces'
 import type { Category } from './types'
@@ -62,6 +63,7 @@ export default function App() {
   const [kakaoReady, setKakaoReady] = useState<KakaoReady>('loading')
 
   const [activeCategory, setActiveCategory] = useState<Category>('restaurant')
+  const [recommendationOpen, setRecommendationOpen] = useState(false)
 
   const { places, loading: dbLoading } = usePlaces()
 
@@ -190,7 +192,10 @@ export default function App() {
         restaurants={restaurants}
         loading={dbLoading}
         onPick={handleRecommendationPick}
+        onOpenChange={setRecommendationOpen}
       />
+
+      <OpinionBoard recommendationOpen={recommendationOpen} />
 
       <MapControls
         onZoomIn={handleZoomIn}

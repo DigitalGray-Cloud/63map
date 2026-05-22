@@ -9,5 +9,11 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
+    match /opinions/{opinionId} {
+      allow read, create, update, delete: if true;
+      match /comments/{commentId} {
+        allow read, create, update, delete: if true;
+      }
+    }
   }
 }
