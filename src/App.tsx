@@ -3,6 +3,7 @@ import { Map, CustomOverlayMap } from 'react-kakao-maps-sdk'
 import CategoryBar from './components/CategoryBar'
 import MapControls from './components/MapControls'
 import PlaceDetailCard from './components/PlaceDetailCard'
+import TodayMenuRecommender from './components/TodayMenuRecommender'
 import { useRestaurants } from './hooks/useRestaurants'
 import type { Restaurant } from './hooks/useRestaurants'
 import type { Category } from './types'
@@ -92,6 +93,13 @@ export default function App() {
     setIsSkyview(next)
   }
 
+  const handleRecommendationPick = (restaurant: Restaurant) => {
+    setSelectedRestaurant(restaurant)
+    if (mapInstance) {
+      mapInstance.panTo(new kakao.maps.LatLng(restaurant.lat, restaurant.lng))
+    }
+  }
+
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-gray-100">
       <CategoryBar
@@ -159,6 +167,12 @@ export default function App() {
           🍽️ 63빌딩 근처 식당 {filteredRestaurants.length}개
         </div>
       )}
+
+      <TodayMenuRecommender
+        restaurants={restaurants}
+        loading={dbLoading}
+        onPick={handleRecommendationPick}
+      />
 
       <MapControls
         onZoomIn={handleZoomIn}

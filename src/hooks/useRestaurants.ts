@@ -6,6 +6,7 @@ export interface Restaurant {
   id: string
   name: string
   categoryName: string
+  mainCategory: '한식' | '중식' | '분식' | '양식' | '기타'
   address: string
   roadAddress: string
   phone: string

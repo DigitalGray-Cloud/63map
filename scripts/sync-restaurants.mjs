@@ -32,6 +32,19 @@ function calcDistance(lat, lng) {
   return Math.round(Math.sqrt(dlat * dlat + dlng * dlng))
 }
 
+function normalizeMainCategory(categoryName = '') {
+  if (categoryName.includes('한식')) return '한식'
+  if (categoryName.includes('중식')) return '중식'
+  if (categoryName.includes('분식')) return '분식'
+  if (categoryName.includes('양식')) return '양식'
+  return '기타'
+}
+
+function isReachableRestaurant(r) {
+  const text = [r.place_name, r.address_name, r.road_address_name].filter(Boolean).join(' ')
+  return !r.address_name?.startsWith('서울 동작구') && !text.includes('노량진')
+}
+
 async function fetchRestaurants(lat, lng, radius = 500) {
   const results = []
   for (let page = 1; page <= 3; page++) {
@@ -49,16 +62,18 @@ async function fetchRestaurants(lat, lng, radius = 500) {
   return results
 }
 
-async function fetchPhoto(placeId) {
+async async function fetchPhoto(placeId) {
   try {
-    const res = await fetch(`https://place.map.kakao.com/main/v/${placeId}`, {
+    const res = await fetch(`https://place.map.kakao.com/${placeId}`, {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36',
         Referer: 'https://map.kakao.com/',
       }
     })
-    const d = await res.json()
-    return d?.basicInfo?.mainphotourl ?? d?.photo?.photoList?.[0]?.orgurl ?? null
+    const html = await res.text()
+    const image = html.match(/<meta property="og:image" content="([^\"]+)"/)?.[1]
+    if (!image || image.includes('staticmap.kakao.com')) return null
+    return image.startsWith('//') ? `https:${image}` : image
   } catch { return null }
 }
 
@@ -70,6 +85,7 @@ async function main() {
   for (const pt of SEARCH_POINTS) {
     const results = await fetchRestaurants(pt.lat, pt.lng)
     for (const r of results) {
+      if (!isReachableRestaurant(r)) continue
       if (!seen.has(r.id)) { seen.add(r.id); all.push(r) }
     }
     process.stdout.write('.')
@@ -92,6 +108,7 @@ async function main() {
 
       batch.set(db.collection('restaurants').doc(r.id), {
         id: r.id, name: r.place_name, categoryName: r.category_name,
+        mainCategory: normalizeMainCategory(r.category_name),
         address: r.address_name, roadAddress: r.road_address_name,
         phone: r.phone, placeUrl: r.place_url, photoUrl,
         lat, lng, distance: calcDistance(lat, lng),

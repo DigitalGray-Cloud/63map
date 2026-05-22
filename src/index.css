@@ -24,3 +24,58 @@ body {
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
+
+
+.menu-confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.menu-confetti span {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: 7px;
+  height: 12px;
+  border-radius: 2px;
+  background: #f97316;
+  opacity: 0;
+  animation: menu-confetti-pop 900ms ease-out forwards;
+}
+
+.menu-confetti span:nth-child(3n) { background: #22c55e; }
+.menu-confetti span:nth-child(3n + 1) { background: #f59e0b; }
+.menu-confetti span:nth-child(3n + 2) { background: #3b82f6; }
+
+.menu-confetti span:nth-child(1) { --x: -116px; --y: -76px; animation-delay: 0ms; }
+.menu-confetti span:nth-child(2) { --x: -86px; --y: -112px; animation-delay: 20ms; }
+.menu-confetti span:nth-child(3) { --x: -52px; --y: -88px; animation-delay: 35ms; }
+.menu-confetti span:nth-child(4) { --x: -22px; --y: -124px; animation-delay: 10ms; }
+.menu-confetti span:nth-child(5) { --x: 18px; --y: -100px; animation-delay: 30ms; }
+.menu-confetti span:nth-child(6) { --x: 54px; --y: -132px; animation-delay: 0ms; }
+.menu-confetti span:nth-child(7) { --x: 88px; --y: -92px; animation-delay: 25ms; }
+.menu-confetti span:nth-child(8) { --x: 118px; --y: -66px; animation-delay: 45ms; }
+.menu-confetti span:nth-child(9) { --x: -104px; --y: 8px; animation-delay: 35ms; }
+.menu-confetti span:nth-child(10) { --x: -70px; --y: 34px; animation-delay: 15ms; }
+.menu-confetti span:nth-child(11) { --x: -30px; --y: 42px; animation-delay: 50ms; }
+.menu-confetti span:nth-child(12) { --x: 8px; --y: 50px; animation-delay: 20ms; }
+.menu-confetti span:nth-child(13) { --x: 48px; --y: 38px; animation-delay: 30ms; }
+.menu-confetti span:nth-child(14) { --x: 86px; --y: 20px; animation-delay: 5ms; }
+.menu-confetti span:nth-child(15) { --x: 112px; --y: -12px; animation-delay: 40ms; }
+.menu-confetti span:nth-child(16) { --x: -130px; --y: -28px; animation-delay: 10ms; }
+.menu-confetti span:nth-child(17) { --x: 132px; --y: -34px; animation-delay: 30ms; }
+.menu-confetti span:nth-child(18) { --x: 0; --y: -138px; animation-delay: 15ms; }
+
+@keyframes menu-confetti-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4) rotate(0deg);
+  }
+  14% { opacity: 1; }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(1) rotate(260deg);
+  }
+}

@@ -40,6 +40,19 @@ function calcDistance(lat: number, lng: number): number {
   return Math.round(Math.sqrt(dlat * dlat + dlng * dlng))
 }
 
+function normalizeMainCategory(categoryName = ''): '한식' | '중식' | '분식' | '양식' | '기타' {
+  if (categoryName.includes('한식')) return '한식'
+  if (categoryName.includes('중식')) return '중식'
+  if (categoryName.includes('분식')) return '분식'
+  if (categoryName.includes('양식')) return '양식'
+  return '기타'
+}
+
+function isReachableRestaurant(r: KakaoPlace): boolean {
+  const text = [r.place_name, r.address_name, r.road_address_name].filter(Boolean).join(' ')
+  return !r.address_name?.startsWith('서울 동작구') && !text.includes('노량진')
+}
+
 async function fetchPagedRestaurants(lat: number, lng: number, radius = 500): Promise<KakaoPlace[]> {
   const REST_KEY = process.env.KAKAO_REST_KEY ?? ''
   const results: KakaoPlace[] = []
@@ -64,18 +77,18 @@ async function fetchPagedRestaurants(lat: number, lng: number, radius = 500): Pr
 
 async function fetchPlacePhoto(placeId: string): Promise<string | null> {
   try {
-    const res = await axios.get(`https://place.map.kakao.com/main/v/${placeId}`, {
+    const res = await axios.get(`https://place.map.kakao.com/${placeId}`, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
         'Referer': 'https://map.kakao.com/',
       },
       timeout: 6000,
+      responseType: 'text',
     })
-    const d = res.data
-    return d?.basicInfo?.mainphotourl
-      ?? d?.photo?.photoList?.[0]?.orgurl
-      ?? d?.basicInfo?.photoList?.[0]?.orgurl
-      ?? null
+    const html = String(res.data)
+    const image = html.match(/<meta property="og:image" content="([^\"]+)"/)?.[1]
+    if (!image || image.includes('staticmap.kakao.com')) return null
+    return image.startsWith('//') ? `https:${image}` : image
   } catch {
     return null
   }
@@ -94,6 +107,7 @@ async function syncAllRestaurants(): Promise<number> {
   for (const pt of SEARCH_POINTS) {
     const results = await fetchPagedRestaurants(pt.lat, pt.lng)
     for (const r of results) {
+      if (!isReachableRestaurant(r)) continue
       if (!seen.has(r.id)) {
         seen.add(r.id)
         all.push(r)
@@ -122,6 +136,7 @@ async function syncAllRestaurants(): Promise<number> {
           id: r.id,
           name: r.place_name,
           categoryName: r.category_name,
+          mainCategory: normalizeMainCategory(r.category_name),
           address: r.address_name,
           roadAddress: r.road_address_name,
           phone: r.phone,
