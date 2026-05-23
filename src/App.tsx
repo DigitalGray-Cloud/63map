@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Map, CustomOverlayMap } from 'react-kakao-maps-sdk'
 import CategoryBar from './components/CategoryBar'
 import MapControls from './components/MapControls'
@@ -13,6 +13,8 @@ import type { Place, Restaurant } from './hooks/usePlaces'
 import type { Category } from './types'
 
 const CENTER = { lat: 37.5208, lng: 126.9401 }
+const MOBILE_CENTER = { lat: 37.5208, lng: 126.9386 }
+const BUILDING_63 = { lat: 37.5191, lng: 126.9407 }
 
 type KakaoReady = 'loading' | 'ready' | 'error'
 
@@ -29,12 +31,23 @@ function PlacePin({ place, selected, onClick }: {
   onClick: () => void
 }) {
   const style = PLACE_STYLE[place.placeType]
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null)
 
   return (
     <div
-      onClick={e => { e.stopPropagation(); onClick() }}
-      className="cursor-pointer flex flex-col items-center"
-      style={{ transform: 'translate(-50%, -100%)' }}
+      onPointerDown={e => { pointerStartRef.current = { x: e.clientX, y: e.clientY } }}
+      onClick={e => {
+        const start = pointerStartRef.current
+        pointerStartRef.current = null
+        if (start) {
+          const distance = Math.hypot(e.clientX - start.x, e.clientY - start.y)
+          if (distance > 8) return
+        }
+        e.stopPropagation()
+        onClick()
+      }}
+      className="cursor-pointer flex flex-col items-center p-2 -m-2"
+      style={{ transform: 'translate(-50%, -100%)', touchAction: 'pan-x pan-y' }}
     >
       <div
         className="relative w-10 h-10 rounded-full flex items-center justify-center shadow-lg border-2 transition-all duration-150 hover:scale-110"
@@ -57,11 +70,23 @@ function PlacePin({ place, selected, onClick }: {
   )
 }
 
+function LandmarkLabel() {
+  return (
+    <div className="pointer-events-none flex flex-col items-center" style={{ transform: 'translate(-50%, -100%)' }}>
+      <div className="text-3xl" style={{ filter: 'sepia(1) saturate(8) hue-rotate(5deg) brightness(1.2) drop-shadow(0 2px 4px rgba(0,0,0,0.5))' }}>🏢</div>
+      <div className="mt-0.5 whitespace-nowrap rounded-full border border-amber-300 bg-gray-950/90 px-3 py-1 text-sm font-black text-amber-200 shadow-lg ring-2 ring-white/90 backdrop-blur">
+        ✨ 63빌딩
+      </div>
+      <div className="mt-0.5 w-0.5 h-2 bg-amber-300/80" />
+    </div>
+  )
+}
+
 export default function App() {
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [isSkyview, setIsSkyview] = useState(false)
-  const [level, setLevel] = useState(4)
+  const [level, setLevel] = useState(() => window.matchMedia("(max-width: 640px)").matches ? 3 : 4)
   const [mapInstance, setMapInstance] = useState<kakao.maps.Map | null>(null)
   const [kakaoReady, setKakaoReady] = useState<KakaoReady>('loading')
 
@@ -70,8 +95,26 @@ export default function App() {
   const { todayCount } = useVisitLogger()
   const [searchResultIndex, setSearchResultIndex] = useState(0)
   const [lastSearchQuery, setLastSearchQuery] = useState('')
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 640px)').matches)
+  const mapCenter = isMobile ? MOBILE_CENTER : CENTER
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
+  const ignoreNextMapClickRef = useRef(false)
 
   const { places, loading: dbLoading } = usePlaces()
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 640px)')
+    const syncMobile = () => setIsMobile(media.matches)
+    syncMobile()
+    media.addEventListener('change', syncMobile)
+    return () => media.removeEventListener('change', syncMobile)
+  }, [])
+
+  useEffect(() => {
+    if (!mapInstance || kakaoReady !== 'ready') return
+    mapInstance.setCenter(new kakao.maps.LatLng(mapCenter.lat, mapCenter.lng))
+  }, [kakaoReady, mapCenter.lat, mapCenter.lng, mapInstance])
 
   useEffect(() => {
     const w = window as Window & { kakao?: { maps?: unknown } }
@@ -124,6 +167,7 @@ export default function App() {
     setSearchResultIndex(0)
     setLastSearchQuery('')
     setSelectedPlace(restaurant)
+    setMobileDetailOpen(false)
     if (mapInstance) {
       mapInstance.panTo(new kakao.maps.LatLng(restaurant.lat, restaurant.lng))
     }
@@ -149,6 +193,7 @@ export default function App() {
     setSearchResultIndex(nextIndex)
     setLastSearchQuery(q)
     setSelectedPlace(target)
+    if (isMobile) { setMobilePanelOpen(false); setMobileDetailOpen(true) }
     mapInstance.panTo(new kakao.maps.LatLng(target.lat, target.lng))
   }
 
@@ -182,22 +227,27 @@ export default function App() {
         </div>
       ) : (
         <Map
-          center={CENTER}
+          center={mapCenter}
           level={level}
           style={{ width: '100%', height: '100%' }}
           onCreate={m => setMapInstance(m)}
-          onClick={() => setSelectedPlace(null)}
+          onClick={() => { if (ignoreNextMapClickRef.current) { ignoreNextMapClickRef.current = false; return } setSelectedPlace(null); setMobileDetailOpen(false) }}
         >
+          <CustomOverlayMap position={BUILDING_63} zIndex={30}>
+            <LandmarkLabel />
+          </CustomOverlayMap>
+
           {filteredPlaces.map(place => (
             <CustomOverlayMap
               key={place.id}
               position={{ lat: place.lat, lng: place.lng }}
-              zIndex={selectedPlace?.id === place.id ? 10 : 1}
+              zIndex={selectedPlace?.id === place.id ? 100 : 1}
+              clickable
             >
               <PlacePin
                 place={place}
                 selected={selectedPlace?.id === place.id}
-                onClick={() => setSelectedPlace(place)}
+                onClick={() => { ignoreNextMapClickRef.current = true; setSelectedPlace(place); setMobileDetailOpen(true) }}
               />
             </CustomOverlayMap>
           ))}
@@ -219,18 +269,22 @@ export default function App() {
 
       {/* 장소 수 표시 — 상세카드가 없을 때만 */}
       {kakaoReady === 'ready' && !dbLoading && places.length > 0 && !selectedPlace && (
-        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 bg-white/90 backdrop-blur rounded-full shadow px-3 py-1.5 text-xs text-gray-600 font-medium">
+        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 bg-white/90 backdrop-blur rounded-full shadow px-3 py-1.5 text-xs text-gray-600 font-medium max-sm:hidden">
           63빌딩 근처 장소 {filteredPlaces.length}개
         </div>
       )}
 
-      <TodayMenuRecommender
-        restaurants={restaurants}
-        loading={dbLoading}
-        onPick={handleRecommendationPick}
-      />
+      {!isMobile && (
+        <>
+          <TodayMenuRecommender
+            restaurants={restaurants}
+            loading={dbLoading}
+            onPick={handleRecommendationPick}
+          />
 
-      <OpinionBoard />
+          <OpinionBoard />
+        </>
+      )}
 
       <MapControls
         onZoomIn={handleZoomIn}
@@ -240,11 +294,58 @@ export default function App() {
         onSkyview={handleSkyview}
       />
 
-      {selectedPlace && (
+      {!isMobile && selectedPlace && (
         <PlaceDetailCard
           place={selectedPlace}
           onClose={() => setSelectedPlace(null)}
         />
+      )}
+
+      {isMobile && selectedPlace && mobileDetailOpen && (
+        <div className={mobilePanelOpen ? "absolute bottom-4 left-2 right-2 z-[80] max-h-[56dvh] overflow-y-auto rounded-2xl bg-white shadow-2xl ring-4 ring-white" : "absolute bottom-20 left-3 right-3 z-50 max-h-[62dvh] overflow-y-auto"}>
+          <PlaceDetailCard
+            place={selectedPlace}
+            onClose={() => setMobileDetailOpen(false)}
+            mobileInline
+          />
+        </div>
+      )}
+
+      {isMobile && !mobilePanelOpen && !mobileDetailOpen && (
+        <button
+          type="button"
+          onClick={() => setMobilePanelOpen(true)}
+          className="absolute bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-gray-950 px-4 py-2 text-xs font-black text-white shadow-2xl ring-4 ring-white/80"
+          aria-label="하단 패널 열기"
+        >
+          식당추천 / 자유의견
+        </button>
+      )}
+
+      {isMobile && mobilePanelOpen && (
+        <div className="absolute bottom-0 left-0 right-0 z-40 flex max-h-[52dvh] flex-col gap-1.5 overflow-y-auto rounded-t-2xl border-t border-gray-200 bg-white/95 px-3 pb-3 pt-1.5 shadow-2xl backdrop-blur">
+          <div className="flex items-center justify-between gap-2">
+            <span className="h-1 w-10 rounded-full bg-gray-300" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => setMobilePanelOpen(false)}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-gray-500 transition hover:bg-gray-200"
+              aria-label="하단 패널 닫기"
+            >
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M6 6l12 12" /><path d="M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
+          <TodayMenuRecommender
+            restaurants={restaurants}
+            loading={dbLoading}
+            onPick={handleRecommendationPick}
+            onShowDetail={(restaurant) => { setSelectedPlace(restaurant); setMobileDetailOpen(true) }}
+            mobileInline
+          />
+          <OpinionBoard mobileInline />
+        </div>
       )}
 
       {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
