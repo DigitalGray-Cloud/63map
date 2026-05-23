@@ -4,11 +4,13 @@ interface Props {
   onCurrentLocation: () => void
   isSkyview: boolean
   onSkyview: () => void
+  isCluster: boolean
+  onCluster: () => void
 }
 
-export default function MapControls({ onZoomIn, onZoomOut, onCurrentLocation, isSkyview, onSkyview }: Props) {
+export default function MapControls({ onZoomIn, onZoomOut, onCurrentLocation, isSkyview, onSkyview, isCluster, onCluster }: Props) {
   return (
-    <div className="absolute left-4 bottom-24 z-20 flex flex-col gap-2">
+    <div className="absolute left-4 bottom-24 z-20 flex flex-col gap-2 max-sm:left-3 max-sm:bottom-20 max-sm:scale-90 max-sm:origin-bottom-left">
       {/* Zoom controls */}
       <div className="flex flex-col bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
         <button
@@ -26,6 +28,26 @@ export default function MapControls({ onZoomIn, onZoomOut, onCurrentLocation, is
           −
         </button>
       </div>
+
+      {/* Cluster toggle */}
+      <button
+        onClick={onCluster}
+        className={[
+          'w-11 h-11 rounded-2xl shadow-lg border flex flex-col items-center justify-center gap-0.5 transition-colors',
+          isCluster
+            ? 'bg-orange-500 border-orange-400 text-white'
+            : 'bg-white border-gray-100 text-gray-600 hover:bg-gray-50',
+        ].join(' ')}
+        aria-label="핀 묶음"
+        title="핀 묶음"
+      >
+        <svg className="w-4 h-4" viewBox="0 0 20 20" fill="currentColor">
+          <circle cx="7" cy="10" r="4" opacity="0.9" />
+          <circle cx="13" cy="10" r="4" opacity="0.7" />
+          <circle cx="10" cy="6" r="4" opacity="0.5" />
+        </svg>
+        <span className="text-[9px] font-bold leading-none">묶음</span>
+      </button>
 
       {/* Location button */}
       <button

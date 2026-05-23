@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo, Fragment } from 'react'
 import { Map, CustomOverlayMap } from 'react-kakao-maps-sdk'
 import CategoryBar from './components/CategoryBar'
 import MapControls from './components/MapControls'
@@ -34,24 +34,23 @@ function PlacePin({ place, selected, onClick }: {
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null)
 
   return (
-    <div
-      onPointerDown={e => { pointerStartRef.current = { x: e.clientX, y: e.clientY } }}
-      onClick={e => {
-        const start = pointerStartRef.current
-        pointerStartRef.current = null
-        if (start) {
-          const distance = Math.hypot(e.clientX - start.x, e.clientY - start.y)
-          if (distance > 8) return
-        }
-        e.stopPropagation()
-        onClick()
-      }}
-      className="cursor-pointer flex flex-col items-center p-2 -m-2"
-      style={{ transform: 'translate(-50%, -100%)', touchAction: 'pan-x pan-y' }}
-    >
+    <div className="pointer-events-none flex flex-col items-center" style={{ touchAction: 'pan-x pan-y' }}>
       <div
-        className="relative w-10 h-10 rounded-full flex items-center justify-center shadow-lg border-2 transition-all duration-150 hover:scale-110"
+        onPointerDown={e => { pointerStartRef.current = { x: e.clientX, y: e.clientY } }}
+        onClick={e => {
+          const start = pointerStartRef.current
+          pointerStartRef.current = null
+          if (start) {
+            const distance = Math.hypot(e.clientX - start.x, e.clientY - start.y)
+            if (distance > 8) return
+          }
+          e.stopPropagation()
+          onClick()
+        }}
+        className="cursor-pointer relative w-10 h-10 rounded-full flex items-center justify-center shadow-lg border-2 transition-all duration-150 hover:scale-110"
         style={{
+          pointerEvents: 'auto',
+          clipPath: 'circle(50%)',
           background: selected ? style.color : '#ffffff',
           borderColor: selected ? style.border : style.color,
           transform: selected ? 'scale(1.25)' : undefined,
@@ -61,7 +60,7 @@ function PlacePin({ place, selected, onClick }: {
         <span className="text-xl" aria-hidden="true">{style.emoji}</span>
       </div>
       <div
-        className="mt-0.5 px-1.5 py-0.5 rounded text-xs font-bold shadow whitespace-nowrap max-w-28 truncate transition-all"
+        className="pointer-events-none mt-0.5 px-1.5 py-0.5 rounded text-xs font-bold shadow whitespace-nowrap max-w-28 truncate transition-all"
         style={{ background: selected ? style.color : '#ffffff', color: selected ? '#ffffff' : style.color }}
       >
         {place.name}
@@ -70,9 +69,79 @@ function PlacePin({ place, selected, onClick }: {
   )
 }
 
+type Cluster = { id: string; lat: number; lng: number; places: Place[] }
+
+function clusterPlaces(places: Place[], threshold: number): Cluster[] {
+  const result: Cluster[] = []
+  const visited = new Set<string>()
+  for (const place of places) {
+    if (visited.has(place.id)) continue
+    visited.add(place.id)
+    const nearby = places.filter(p =>
+      !visited.has(p.id) &&
+      Math.abs(p.lat - place.lat) < threshold &&
+      Math.abs(p.lng - place.lng) < threshold
+    )
+    nearby.forEach(p => visited.add(p.id))
+    const all = [place, ...nearby]
+    const lat = all.reduce((s, p) => s + p.lat, 0) / all.length
+    const lng = all.reduce((s, p) => s + p.lng, 0) / all.length
+    result.push({ id: place.id, lat, lng, places: all })
+  }
+  return result
+}
+
+function ClusterPin({ count, isOpen, onClick }: { count: number; isOpen: boolean; onClick: () => void }) {
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null)
+  return (
+    <div className="pointer-events-none flex flex-col items-center">
+      <div
+        onPointerDown={e => { pointerStartRef.current = { x: e.clientX, y: e.clientY } }}
+        onClick={e => {
+          const start = pointerStartRef.current
+          pointerStartRef.current = null
+          if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) return
+          e.stopPropagation()
+          onClick()
+        }}
+        className="cursor-pointer w-11 h-11 rounded-full flex items-center justify-center shadow-lg border-2 font-black text-base transition-all duration-150 hover:scale-110"
+        style={{ pointerEvents: 'auto', clipPath: 'circle(50%)', background: isOpen ? '#f97316' : '#fff7ed', borderColor: '#f97316', color: isOpen ? '#fff' : '#ea580c' }}
+      >
+        {count}
+      </div>
+    </div>
+  )
+}
+
+function ClusterPopup({ cluster, onSelect, onClose }: { cluster: Cluster; onSelect: (p: Place) => void; onClose: () => void }) {
+  return (
+    <div className="pointer-events-none flex flex-col items-center">
+      <div className="pointer-events-auto bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden min-w-44 max-w-56">
+        <div className="flex items-center justify-between px-3 py-2 border-b border-gray-100 bg-gray-50">
+          <span className="text-xs font-bold text-gray-500">이 위치 {cluster.places.length}곳</span>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-sm leading-none">✕</button>
+        </div>
+        <div className="overflow-y-auto max-h-52" onWheel={e => e.stopPropagation()}>
+          {cluster.places.map(place => {
+            const s = PLACE_STYLE[place.placeType]
+            return (
+              <button key={place.id} onClick={() => onSelect(place)}
+                className="w-full text-left px-3 py-2 text-sm font-medium text-gray-800 hover:bg-orange-50 flex items-center gap-2 transition-colors border-b border-gray-50 last:border-0">
+                <span>{s.emoji}</span>
+                <span className="truncate">{place.name}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className="h-14" />
+    </div>
+  )
+}
+
 function LandmarkLabel() {
   return (
-    <div className="pointer-events-none flex flex-col items-center" style={{ transform: 'translate(-50%, -100%)' }}>
+    <div className="pointer-events-none flex flex-col items-center">
       <div className="text-3xl" style={{ filter: 'sepia(1) saturate(8) hue-rotate(5deg) brightness(1.2) drop-shadow(0 2px 4px rgba(0,0,0,0.5))' }}>🏢</div>
       <div className="mt-0.5 whitespace-nowrap rounded-full border border-amber-300 bg-gray-950/90 px-3 py-1 text-sm font-black text-amber-200 shadow-lg ring-2 ring-white/90 backdrop-blur">
         ✨ 63빌딩
@@ -98,6 +167,8 @@ export default function App() {
   const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 640px)').matches)
   const mapCenter = isMobile ? MOBILE_CENTER : CENTER
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
+  const [openClusterId, setOpenClusterId] = useState<string | null>(null)
+  const [isCluster, setIsCluster] = useState(false)
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
   const ignoreNextMapClickRef = useRef(false)
 
@@ -141,6 +212,12 @@ export default function App() {
 
   const restaurants = places.filter((place): place is Restaurant =>
     place.placeType === 'restaurant' && Boolean(place.mainCategory),
+  )
+
+  const clusterThreshold = 0.00015 * Math.pow(2, level - 1)
+  const clusters = useMemo(
+    () => clusterPlaces(filteredPlaces, clusterThreshold),
+    [filteredPlaces, clusterThreshold],
   )
 
   const handleZoomIn = () => {
@@ -229,28 +306,54 @@ export default function App() {
         <Map
           center={mapCenter}
           level={level}
+          draggable
           style={{ width: '100%', height: '100%' }}
           onCreate={m => setMapInstance(m)}
-          onClick={() => { if (ignoreNextMapClickRef.current) { ignoreNextMapClickRef.current = false; return } setSelectedPlace(null); setMobileDetailOpen(false) }}
+          onClick={() => { if (ignoreNextMapClickRef.current) { ignoreNextMapClickRef.current = false; return } setSelectedPlace(null); setMobileDetailOpen(false); setOpenClusterId(null) }}
         >
-          <CustomOverlayMap position={BUILDING_63} zIndex={30}>
+          <CustomOverlayMap position={BUILDING_63} zIndex={30} xAnchor={0.5} yAnchor={1}>
             <LandmarkLabel />
           </CustomOverlayMap>
 
-          {filteredPlaces.map(place => (
-            <CustomOverlayMap
-              key={place.id}
-              position={{ lat: place.lat, lng: place.lng }}
-              zIndex={selectedPlace?.id === place.id ? 100 : 1}
-              clickable
-            >
-              <PlacePin
-                place={place}
-                selected={selectedPlace?.id === place.id}
-                onClick={() => { ignoreNextMapClickRef.current = true; setSelectedPlace(place); setMobileDetailOpen(true) }}
-              />
-            </CustomOverlayMap>
-          ))}
+          {isCluster
+            ? clusters.map(cluster => {
+                if (cluster.places.length === 1) {
+                  const place = cluster.places[0]
+                  return (
+                    <CustomOverlayMap key={place.id} position={{ lat: place.lat, lng: place.lng }}
+                      zIndex={selectedPlace?.id === place.id ? 100 : 1} xAnchor={0.5} yAnchor={1}>
+                      <PlacePin place={place} selected={selectedPlace?.id === place.id}
+                        onClick={() => { ignoreNextMapClickRef.current = true; setSelectedPlace(place); setMobileDetailOpen(true); setOpenClusterId(null) }} />
+                    </CustomOverlayMap>
+                  )
+                }
+                const isOpen = openClusterId === cluster.id
+                return (
+                  <Fragment key={cluster.id}>
+                    <CustomOverlayMap position={{ lat: cluster.lat, lng: cluster.lng }}
+                      zIndex={isOpen ? 100 : 10} xAnchor={0.5} yAnchor={1}>
+                      <ClusterPin count={cluster.places.length} isOpen={isOpen}
+                        onClick={() => { ignoreNextMapClickRef.current = true; setOpenClusterId(isOpen ? null : cluster.id); setSelectedPlace(null) }} />
+                    </CustomOverlayMap>
+                    {isOpen && (
+                      <CustomOverlayMap position={{ lat: cluster.lat, lng: cluster.lng }}
+                        zIndex={200} xAnchor={0.5} yAnchor={1}>
+                        <ClusterPopup cluster={cluster}
+                          onSelect={place => { setSelectedPlace(place); setOpenClusterId(null); setMobileDetailOpen(true); mapInstance?.panTo(new kakao.maps.LatLng(place.lat, place.lng)) }}
+                          onClose={() => setOpenClusterId(null)} />
+                      </CustomOverlayMap>
+                    )}
+                  </Fragment>
+                )
+              })
+            : filteredPlaces.map(place => (
+                <CustomOverlayMap key={place.id} position={{ lat: place.lat, lng: place.lng }}
+                  zIndex={selectedPlace?.id === place.id ? 100 : 1} xAnchor={0.5} yAnchor={1}>
+                  <PlacePin place={place} selected={selectedPlace?.id === place.id}
+                    onClick={() => { ignoreNextMapClickRef.current = true; setSelectedPlace(place); setMobileDetailOpen(true) }} />
+                </CustomOverlayMap>
+              ))
+          }
         </Map>
       )}
 
@@ -292,6 +395,8 @@ export default function App() {
         onCurrentLocation={handleCurrentLocation}
         isSkyview={isSkyview}
         onSkyview={handleSkyview}
+        isCluster={isCluster}
+        onCluster={() => { setIsCluster(v => !v); setOpenClusterId(null) }}
       />
 
       {!isMobile && selectedPlace && (
