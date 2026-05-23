@@ -8,7 +8,7 @@ interface Props {
 
 export default function MapControls({ onZoomIn, onZoomOut, onCurrentLocation, isSkyview, onSkyview }: Props) {
   return (
-    <div className="absolute right-4 bottom-24 z-20 flex flex-col gap-2">
+    <div className="absolute left-4 bottom-24 z-20 flex flex-col gap-2">
       {/* Zoom controls */}
       <div className="flex flex-col bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
         <button

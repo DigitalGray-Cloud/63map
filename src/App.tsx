@@ -5,6 +5,9 @@ import MapControls from './components/MapControls'
 import PlaceDetailCard from './components/PlaceDetailCard'
 import TodayMenuRecommender from './components/TodayMenuRecommender'
 import OpinionBoard from './components/OpinionBoard'
+import HelpModal from './components/HelpModal'
+import NoticeTicker from './components/NoticeTicker'
+import { useVisitLogger } from './hooks/useVisitLogger'
 import { usePlaces } from './hooks/usePlaces'
 import type { Place, Restaurant } from './hooks/usePlaces'
 import type { Category } from './types'
@@ -63,7 +66,10 @@ export default function App() {
   const [kakaoReady, setKakaoReady] = useState<KakaoReady>('loading')
 
   const [activeCategory, setActiveCategory] = useState<Category>('restaurant')
-  const [recommendationOpen, setRecommendationOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const { todayCount } = useVisitLogger()
+  const [searchResultIndex, setSearchResultIndex] = useState(0)
+  const [lastSearchQuery, setLastSearchQuery] = useState('')
 
   const { places, loading: dbLoading } = usePlaces()
 
@@ -114,10 +120,36 @@ export default function App() {
   }
 
   const handleRecommendationPick = (restaurant: Restaurant) => {
+    setSearchQuery('')
+    setSearchResultIndex(0)
+    setLastSearchQuery('')
     setSelectedPlace(restaurant)
     if (mapInstance) {
       mapInstance.panTo(new kakao.maps.LatLng(restaurant.lat, restaurant.lng))
     }
+  }
+
+  const handleSearchSubmit = () => {
+    const q = searchQuery.trim()
+    if (!q || !places.length || !mapInstance) return
+
+    const results = places.filter(p => {
+      const matchesCategory = activeCategory === 'all' || p.placeType === activeCategory
+      const matchesSearch = p.name.includes(q) || p.address.includes(q) || (p.roadAddress?.includes(q) ?? false)
+      return matchesCategory && matchesSearch
+    })
+    if (results.length === 0) return
+
+    // 검색어가 바뀌면 인덱스 초기화, 같은 검색어면 다음으로 순환
+    const nextIndex = q === lastSearchQuery
+      ? (searchResultIndex + 1) % results.length
+      : 0
+
+    const target = results[nextIndex]
+    setSearchResultIndex(nextIndex)
+    setLastSearchQuery(q)
+    setSelectedPlace(target)
+    mapInstance.panTo(new kakao.maps.LatLng(target.lat, target.lng))
   }
 
   return (
@@ -127,6 +159,10 @@ export default function App() {
         onCategoryChange={setActiveCategory}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
+        onSearchClear={() => { setSearchQuery(''); setSelectedPlace(null); setSearchResultIndex(0); setLastSearchQuery('') }}
+        onSearchSubmit={handleSearchSubmit}
+        onHelpClick={() => setHelpOpen(true)}
+        todayCount={todayCount}
       />
 
       {kakaoReady === 'error' ? (
@@ -181,8 +217,8 @@ export default function App() {
         </div>
       )}
 
-      {/* 장소 수 표시 */}
-      {kakaoReady === 'ready' && !dbLoading && places.length > 0 && (
+      {/* 장소 수 표시 — 상세카드가 없을 때만 */}
+      {kakaoReady === 'ready' && !dbLoading && places.length > 0 && !selectedPlace && (
         <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 bg-white/90 backdrop-blur rounded-full shadow px-3 py-1.5 text-xs text-gray-600 font-medium">
           63빌딩 근처 장소 {filteredPlaces.length}개
         </div>
@@ -192,10 +228,9 @@ export default function App() {
         restaurants={restaurants}
         loading={dbLoading}
         onPick={handleRecommendationPick}
-        onOpenChange={setRecommendationOpen}
       />
 
-      <OpinionBoard recommendationOpen={recommendationOpen} />
+      <OpinionBoard />
 
       <MapControls
         onZoomIn={handleZoomIn}
@@ -211,6 +246,10 @@ export default function App() {
           onClose={() => setSelectedPlace(null)}
         />
       )}
+
+      {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
+
+      <NoticeTicker />
     </div>
   )
 }

@@ -13,13 +13,28 @@ import {
 } from 'firebase/firestore'
 import { db } from '../firebase'
 
-const MASTER_CODE = '27108367'
+const MASTER_CODE = import.meta.env.VITE_MASTER_CODE ?? ''
+
+async function sha256(text: string): Promise<string> {
+  const buffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(buffer)).map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
+async function canEdit(input: string, saved: string, isHashed: boolean): Promise<boolean> {
+  if (MASTER_CODE && input === MASTER_CODE) return true
+  if (isHashed) {
+    const hashed = await sha256(input)
+    return hashed === saved
+  }
+  return input === saved
+}
 
 type Opinion = {
   id: string
   name: string
   content: string
   password: string
+  hashed?: boolean
   createdAt?: Timestamp
   updatedAt?: Timestamp
   isDeleted?: boolean
@@ -32,6 +47,7 @@ type Comment = {
   name: string
   content: string
   password: string
+  hashed?: boolean
   createdAt?: Timestamp
   isDeleted?: boolean
   deletedAt?: Timestamp
@@ -50,15 +66,7 @@ function formatTime(value?: Timestamp) {
   return value.toDate().toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-function canEdit(input: string, saved: string) {
-  return input === MASTER_CODE || input === saved
-}
-
-type Props = {
-  recommendationOpen?: boolean
-}
-
-export default function OpinionBoard({ recommendationOpen = false }: Props) {
+export default function OpinionBoard() {
   const [open, setOpen] = useState(false)
   const [opinions, setOpinions] = useState<Opinion[]>([])
   const [name, setName] = useState('')
@@ -67,7 +75,15 @@ export default function OpinionBoard({ recommendationOpen = false }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingContent, setEditingContent] = useState('')
   const [editPassword, setEditPassword] = useState('')
+  const [editError, setEditError] = useState(false)
   const [commentsByOpinion, setCommentsByOpinion] = useState<Record<string, CommentState>>({})
+
+  const [deletingOpinionId, setDeletingOpinionId] = useState<string | null>(null)
+  const [deleteOpinionPw, setDeleteOpinionPw] = useState('')
+  const [deleteOpinionError, setDeleteOpinionError] = useState(false)
+  const [deletingCommentKey, setDeletingCommentKey] = useState<string | null>(null)
+  const [deleteCommentPw, setDeleteCommentPw] = useState('')
+  const [deleteCommentError, setDeleteCommentError] = useState(false)
 
   useEffect(() => {
     const q = query(collection(db, 'opinions'), orderBy('createdAt', 'desc'))
@@ -101,7 +117,6 @@ export default function OpinionBoard({ recommendationOpen = false }: Props) {
         })
       })
     })
-
     return () => { unsubs.forEach(unsub => unsub()) }
   }, [opinions])
 
@@ -117,11 +132,12 @@ export default function OpinionBoard({ recommendationOpen = false }: Props) {
     const trimmedContent = content.trim()
     const trimmedName = name.trim() || `한화인${opinions.length + 1}`
     if (!trimmedContent || password.length < 1) return
-
+    const hashedPw = await sha256(password)
     await addDoc(collection(db, 'opinions'), {
       name: trimmedName,
       content: trimmedContent,
-      password,
+      password: hashedPw,
+      hashed: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       isDeleted: false,
@@ -130,34 +146,52 @@ export default function OpinionBoard({ recommendationOpen = false }: Props) {
     resetForm()
   }
 
-  const deleteOpinion = async (opinion: Opinion) => {
-    const input = window.prompt('삭제 비밀번호') ?? ''
-    if (!canEdit(input, opinion.password)) return window.alert('비밀번호가 맞지 않습니다.')
+  const initDeleteOpinion = (opinionId: string) => {
+    setDeletingOpinionId(opinionId)
+    setDeleteOpinionPw('')
+    setDeleteOpinionError(false)
+  }
+
+  const cancelDeleteOpinion = () => {
+    setDeletingOpinionId(null)
+    setDeleteOpinionPw('')
+    setDeleteOpinionError(false)
+  }
+
+  const confirmDeleteOpinion = async (opinion: Opinion) => {
+    const isMaster = MASTER_CODE && deleteOpinionPw === MASTER_CODE
+    const ok = await canEdit(deleteOpinionPw, opinion.password, opinion.hashed ?? false)
+    if (!ok) { setDeleteOpinionError(true); return }
     await updateDoc(doc(db, 'opinions', opinion.id), {
       isDeleted: true,
       deletedAt: serverTimestamp(),
-      deletedByMaster: input === MASTER_CODE,
+      deletedByMaster: isMaster,
     })
+    cancelDeleteOpinion()
   }
 
   const startEdit = (opinion: Opinion) => {
     setEditingId(opinion.id)
     setEditingContent(opinion.content)
     setEditPassword('')
+    setEditError(false)
   }
 
   const saveEdit = async (opinion: Opinion) => {
-    if (!canEdit(editPassword, opinion.password)) return window.alert('비밀번호가 맞지 않습니다.')
+    const isMaster = MASTER_CODE && editPassword === MASTER_CODE
+    const ok = await canEdit(editPassword, opinion.password, opinion.hashed ?? false)
+    if (!ok) { setEditError(true); return }
     if (!editingContent.trim()) return
     await updateDoc(doc(db, 'opinions', opinion.id), {
       content: editingContent.trim(),
       updatedAt: serverTimestamp(),
-      editedByMaster: editPassword === MASTER_CODE,
+      editedByMaster: isMaster,
       editHistory: arrayUnion({ content: opinion.content, editedAt: new Date().toISOString() }),
     })
     setEditingId(null)
     setEditingContent('')
     setEditPassword('')
+    setEditError(false)
   }
 
   const updateCommentState = (opinionId: string, patch: Partial<CommentState>) => {
@@ -177,39 +211,52 @@ export default function OpinionBoard({ recommendationOpen = false }: Props) {
   const submitComment = async (opinionId: string) => {
     const state = commentsByOpinion[opinionId]
     if (!state?.content.trim() || state.password.length < 1) return
+    const hashedPw = await sha256(state.password)
     await addDoc(collection(db, 'opinions', opinionId, 'comments'), {
       name: state.name.trim() || `한화인${state.comments.length + 1}`,
       content: state.content.trim(),
-      password: state.password,
+      password: hashedPw,
+      hashed: true,
       createdAt: serverTimestamp(),
       isDeleted: false,
     })
     updateCommentState(opinionId, {
       content: '',
       password: '',
-      name: `한화인${state.comments.length + 2}`, // next visible sequence after saved comment
+      name: `한화인${state.comments.length + 2}`,
     })
   }
 
-  const deleteComment = async (opinionId: string, comment: Comment) => {
-    const input = window.prompt('댓글 삭제 비밀번호') ?? ''
-    if (!canEdit(input, comment.password)) return window.alert('비밀번호가 맞지 않습니다.')
+  const initDeleteComment = (opinionId: string, commentId: string) => {
+    setDeletingCommentKey(`${opinionId}__${commentId}`)
+    setDeleteCommentPw('')
+    setDeleteCommentError(false)
+  }
+
+  const cancelDeleteComment = () => {
+    setDeletingCommentKey(null)
+    setDeleteCommentPw('')
+    setDeleteCommentError(false)
+  }
+
+  const confirmDeleteComment = async (opinionId: string, comment: Comment) => {
+    const isMaster = MASTER_CODE && deleteCommentPw === MASTER_CODE
+    const ok = await canEdit(deleteCommentPw, comment.password, comment.hashed ?? false)
+    if (!ok) { setDeleteCommentError(true); return }
     await updateDoc(doc(db, 'opinions', opinionId, 'comments', comment.id), {
       isDeleted: true,
       deletedAt: serverTimestamp(),
-      deletedByMaster: input === MASTER_CODE,
+      deletedByMaster: isMaster,
     })
+    cancelDeleteComment()
   }
 
-  const containerTop = recommendationOpen ? 'top-6' : 'top-40'
-  const containerMobileTop = recommendationOpen ? 'max-sm:top-7' : 'max-sm:top-44'
-
   return (
-    <div className={`absolute right-4 ${containerTop} z-30 flex flex-col items-end gap-2 pointer-events-none max-sm:right-3 ${containerMobileTop}`}>
+    <div className="absolute right-4 top-32 z-30 flex flex-col items-end gap-2 pointer-events-none max-sm:right-3 max-sm:top-32">
       <button
         type="button"
         onClick={() => setOpen(value => !value)}
-        className={`pointer-events-auto flex min-h-12 w-36 items-center justify-center gap-2 rounded-full bg-teal-600 px-4 py-2 text-white shadow-xl shadow-teal-600/25 ring-4 ring-white/80 transition hover:bg-teal-700 active:scale-95 max-sm:w-36 ${recommendationOpen && !open ? 'opacity-0 pointer-events-none -translate-y-2' : ''}`}
+        className="pointer-events-auto flex min-h-12 w-36 items-center justify-center gap-2 rounded-full bg-teal-600 px-4 py-2 text-white shadow-xl shadow-teal-600/25 ring-4 ring-white/80 transition hover:bg-teal-700 active:scale-95 max-sm:w-36"
         aria-label="자유 의견"
         title="자유 의견"
       >
@@ -274,10 +321,17 @@ export default function OpinionBoard({ recommendationOpen = false }: Props) {
                       <div className="space-y-1">
                         <textarea value={editingContent} onChange={e => setEditingContent(e.target.value)} rows={2} className="w-full resize-none rounded border border-gray-200 px-2 py-1 text-[11px] leading-4 outline-none focus:border-teal-500" />
                         <div className="grid grid-cols-[1fr_42px_42px] gap-1">
-                          <input value={editPassword} onChange={e => setEditPassword(e.target.value)} type="password" placeholder="비밀번호/마스터" className="h-7 rounded border border-gray-200 px-2 text-[11px] outline-none focus:border-teal-500" />
+                          <input
+                            value={editPassword}
+                            onChange={e => { setEditPassword(e.target.value); setEditError(false) }}
+                            type="password"
+                            placeholder="비밀번호/마스터"
+                            className={`h-7 rounded border px-2 text-[11px] outline-none ${editError ? 'border-red-400 bg-red-50' : 'border-gray-200 focus:border-teal-500'}`}
+                          />
                           <button type="button" onClick={() => saveEdit(opinion)} className="h-7 rounded bg-teal-600 text-[11px] font-bold text-white">저장</button>
-                          <button type="button" onClick={() => setEditingId(null)} className="h-7 rounded bg-gray-100 text-[11px] font-bold text-gray-600">취소</button>
+                          <button type="button" onClick={() => { setEditingId(null); setEditError(false) }} className="h-7 rounded bg-gray-100 text-[11px] font-bold text-gray-600">취소</button>
                         </div>
+                        {editError && <p className="text-[10px] text-red-500">비밀번호가 맞지 않습니다.</p>}
                       </div>
                     ) : (
                       <>
@@ -289,20 +343,89 @@ export default function OpinionBoard({ recommendationOpen = false }: Props) {
                         <div className="ml-[55px] mt-0.5 flex items-center gap-1 text-[8px] leading-3 text-gray-400">
                           <span>{formatTime(opinion.createdAt)}</span>
                           <button type="button" onClick={() => startEdit(opinion)} className="font-bold text-gray-500">수정</button>
-                          <button type="button" onClick={() => deleteOpinion(opinion)} className="font-bold text-red-500">삭제</button>
-                        </div>
-                        <div className="hidden">
+                          <button type="button" onClick={() => initDeleteOpinion(opinion.id)} className="font-bold text-red-500">삭제</button>
                         </div>
 
-                        <div className="mt-0.5 space-y-0.5 pl-[61px]">
-                          {state?.comments.map(comment => (
-                            <div key={comment.id} className="grid grid-cols-[10px_40px_1fr_auto] items-start gap-1 text-[9px] leading-4 text-gray-500">
-                              <span aria-hidden="true" className="text-teal-600">↳</span>
-                              <span className="truncate font-bold text-gray-700">{comment.name}</span>
-                              <p className="min-w-0 whitespace-pre-wrap break-words">{comment.content}</p>
-                              <button type="button" onClick={() => deleteComment(opinion.id, comment)} className="text-[9px] font-bold text-red-400">삭제</button>
+                        {deletingOpinionId === opinion.id && (
+                          <div className="ml-[55px] mt-1 rounded-lg border border-red-100 bg-red-50 p-1.5">
+                            <p className="mb-1 text-[10px] text-red-600">삭제 확인 — 비밀번호를 입력하세요</p>
+                            <div className="flex items-center gap-1">
+                              <input
+                                value={deleteOpinionPw}
+                                onChange={e => { setDeleteOpinionPw(e.target.value); setDeleteOpinionError(false) }}
+                                type="password"
+                                placeholder="비밀번호"
+                                autoFocus
+                                className={`h-6 flex-1 rounded border px-1.5 text-[10px] outline-none ${deleteOpinionError ? 'border-red-400 bg-white' : 'border-red-200 bg-white focus:border-red-400'}`}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => confirmDeleteOpinion(opinion)}
+                                className="h-6 rounded bg-red-500 px-2 text-[10px] font-bold text-white hover:bg-red-600"
+                              >
+                                삭제
+                              </button>
+                              <button
+                                type="button"
+                                onClick={cancelDeleteOpinion}
+                                className="h-6 rounded bg-gray-100 px-2 text-[10px] font-bold text-gray-600"
+                              >
+                                취소
+                              </button>
                             </div>
-                          ))}
+                            {deleteOpinionError && <p className="mt-0.5 text-[10px] text-red-500">비밀번호가 맞지 않습니다.</p>}
+                          </div>
+                        )}
+
+                        <div className="mt-0.5 space-y-0.5 pl-[61px]">
+                          {state?.comments.map(comment => {
+                            const commentKey = `${opinion.id}__${comment.id}`
+                            return (
+                              <div key={comment.id}>
+                                <div className="grid grid-cols-[10px_40px_1fr_auto] items-start gap-1 text-[9px] leading-4 text-gray-500">
+                                  <span aria-hidden="true" className="text-teal-600">↳</span>
+                                  <span className="truncate font-bold text-gray-700">{comment.name}</span>
+                                  <p className="min-w-0 whitespace-pre-wrap break-words">{comment.content}</p>
+                                  <button
+                                    type="button"
+                                    onClick={() => initDeleteComment(opinion.id, comment.id)}
+                                    className="text-[9px] font-bold text-red-400"
+                                  >
+                                    삭제
+                                  </button>
+                                </div>
+                                {deletingCommentKey === commentKey && (
+                                  <div className="ml-[11px] mt-0.5 rounded-lg border border-red-100 bg-red-50 p-1">
+                                    <div className="flex items-center gap-1">
+                                      <input
+                                        value={deleteCommentPw}
+                                        onChange={e => { setDeleteCommentPw(e.target.value); setDeleteCommentError(false) }}
+                                        type="password"
+                                        placeholder="비밀번호"
+                                        autoFocus
+                                        className={`h-5 flex-1 rounded border px-1 text-[9px] outline-none ${deleteCommentError ? 'border-red-400' : 'border-red-200 focus:border-red-400'}`}
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => confirmDeleteComment(opinion.id, comment)}
+                                        className="h-5 rounded bg-red-500 px-1.5 text-[9px] font-bold text-white"
+                                      >
+                                        삭제
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={cancelDeleteComment}
+                                        className="h-5 rounded bg-gray-100 px-1.5 text-[9px] font-bold text-gray-600"
+                                      >
+                                        취소
+                                      </button>
+                                    </div>
+                                    {deleteCommentError && <p className="mt-0.5 text-[9px] text-red-500">비밀번호가 맞지 않습니다.</p>}
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          })}
                         </div>
 
                         {state?.open && (
@@ -325,7 +448,8 @@ export default function OpinionBoard({ recommendationOpen = false }: Props) {
                     )}
                   </article>
                 )
-              })}            </div>
+              })}
+            </div>
           </div>
         </section>
       )}

@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { Category } from '../types'
 import { categories } from '../data/categories'
 
@@ -6,50 +7,125 @@ interface Props {
   onCategoryChange: (c: Category) => void
   searchQuery: string
   onSearchChange: (q: string) => void
+  onSearchClear: () => void
+  onSearchSubmit: () => void
+  onHelpClick: () => void
+  todayCount: number | null
 }
 
-export default function CategoryBar({ activeCategory, onCategoryChange, searchQuery, onSearchChange }: Props) {
+export default function CategoryBar({
+  activeCategory,
+  onCategoryChange,
+  searchQuery,
+  onSearchChange,
+  onSearchClear,
+  onSearchSubmit,
+  onHelpClick,
+  todayCount,
+}: Props) {
+  const inputRef = useRef<HTMLInputElement>(null)
+
   return (
-    <div className="absolute top-0 left-0 right-0 z-20 px-4 pt-4 pb-3 pointer-events-none">
-      <div className="max-w-2xl mx-auto space-y-2 pointer-events-auto">
-        {/* Search bar */}
-        <div className="flex items-center gap-2 bg-white rounded-2xl shadow-lg px-4 py-3 border border-gray-100">
-          <svg className="w-5 h-5 text-gray-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={e => onSearchChange(e.target.value)}
-            placeholder="장소, 주소 검색"
-            className="flex-1 text-sm text-gray-800 placeholder-gray-400 outline-none bg-transparent"
+    <div className="absolute top-0 left-0 right-0 z-20 pointer-events-none">
+
+      {/* ── 주황 헤더 바 ── */}
+      <div className="pointer-events-auto bg-orange-500 px-4 py-2.5 grid grid-cols-3 items-center shadow-md">
+        {/* 왼쪽 빈 공간 (균형용) */}
+        <div />
+
+        {/* 중앙: 파비콘 + 63맵 (클릭 시 새로고침) */}
+        <div
+          className="flex items-center justify-center gap-2 cursor-pointer select-none"
+          onClick={() => window.location.reload()}
+          title="홈으로"
+        >
+          <img
+            src="/icon.png"
+            alt="63맵"
+            className="w-8 h-8 object-contain rounded-lg"
+            onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
           />
-          {searchQuery && (
-            <button onClick={() => onSearchChange('')} className="text-gray-400 hover:text-gray-600">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          )}
+          <span className="text-white text-xl font-black tracking-tight">63맵</span>
         </div>
 
-        {/* Category filter pills */}
-        <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-1">
-          {categories.map(cat => (
-            <button
-              key={cat.id}
-              onClick={() => onCategoryChange(cat.id)}
-              className={[
-                'flex-shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium shadow-sm transition-all duration-200 select-none',
-                activeCategory === cat.id ? cat.activeClass + ' shadow-md scale-105' : cat.inactiveClass + ' hover:shadow-md',
-              ].join(' ')}
-            >
-              <span>{cat.emoji}</span>
-              <span>{cat.label}</span>
-            </button>
-          ))}
+        {/* 오른쪽: TODAY 배지 + 매뉴얼 */}
+        <div className="flex items-center justify-end gap-2">
+          {todayCount !== null && (
+            <span className="flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-xs font-black text-white ring-1 ring-white/30">
+              TODAY <span className="text-sm">{todayCount}</span>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onHelpClick}
+            className="flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30 hover:bg-white/30 transition"
+            aria-label="매뉴얼"
+          >
+            📖 매뉴얼
+          </button>
         </div>
       </div>
+
+      {/* ── 검색창 + 카테고리 필 (폭 일치, 중앙 정렬) ── */}
+      <div className="flex justify-center px-4 pt-3 pb-2">
+        {/* grid w-fit: 안쪽 최대 너비 자식(pills)에 맞춰 검색창 너비 자동 결정 */}
+        <div className="grid gap-2" style={{ width: 'fit-content' }}>
+
+          {/* 검색창 */}
+          <div className="pointer-events-auto flex items-center gap-2 bg-white rounded-2xl shadow-lg px-3 py-2.5 border border-gray-100">
+            <svg className="w-5 h-5 text-gray-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input
+              ref={inputRef}
+              type="text"
+              value={searchQuery}
+              onChange={e => onSearchChange(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { onSearchSubmit(); setTimeout(() => inputRef.current?.focus(), 0) } }}
+              placeholder="장소, 주소 검색"
+              className="min-w-0 flex-1 text-sm text-gray-800 placeholder-gray-400 outline-none bg-transparent"
+            />
+            {searchQuery && (
+              <button onClick={onSearchClear} className="text-gray-400 hover:text-gray-600 flex-shrink-0">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onSearchSubmit}
+              className="flex-shrink-0 flex items-center justify-center w-8 h-8 rounded-xl bg-orange-500 hover:bg-orange-600 transition-colors shadow-sm"
+              aria-label="검색"
+            >
+              <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </button>
+          </div>
+
+          {/* 카테고리 필 (flex-nowrap → 이 너비가 검색창 너비 결정) */}
+          <div className="pointer-events-auto flex gap-2 pb-1">
+            {categories.map(cat => (
+              <button
+                key={cat.id}
+                onClick={() => onCategoryChange(cat.id)}
+                className={[
+                  'flex-shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium shadow-sm transition-all duration-200 select-none',
+                  activeCategory === cat.id
+                    ? cat.activeClass + ' shadow-md scale-105'
+                    : cat.inactiveClass + ' hover:shadow-md',
+                ].join(' ')}
+              >
+                <span>{cat.emoji}</span>
+                <span>{cat.label}</span>
+              </button>
+            ))}
+          </div>
+
+        </div>
+      </div>
+
     </div>
   )
 }

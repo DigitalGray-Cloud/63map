@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { Place } from '../hooks/usePlaces'
 
 interface Props {
@@ -6,6 +7,13 @@ interface Props {
 }
 
 export default function PlaceDetailCard({ place: r, onClose }: Props) {
+  const [copyToast, setCopyToast] = useState(false)
+
+  const handleCopyAddress = async () => {
+    await navigator.clipboard.writeText(r.roadAddress || r.address)
+    setCopyToast(true)
+    setTimeout(() => setCopyToast(false), 2000)
+  }
   const handleNavigate = () =>
     window.open(`https://map.kakao.com/link/to/${encodeURIComponent(r.name)},${r.lat},${r.lng}`, '_blank')
 
@@ -16,7 +24,7 @@ export default function PlaceDetailCard({ place: r, onClose }: Props) {
     : `${r.distance}m`
 
   return (
-    <div className="absolute left-4 bottom-6 z-30 w-80 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden">
+    <div className="absolute right-4 bottom-10 z-30 w-80 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden max-sm:w-[calc(100vw-2rem)] max-sm:right-4">
       {/* 썸네일 이미지 */}
       {r.photoUrl && (
         <div className="w-full h-36 overflow-hidden">
@@ -94,13 +102,18 @@ export default function PlaceDetailCard({ place: r, onClose }: Props) {
       <div className="border-t border-gray-100 px-4 py-3 flex items-center justify-between">
         <div className="flex gap-4">
           <button
-            onClick={() => navigator.clipboard.writeText(r.roadAddress || r.address)}
-            className="flex flex-col items-center gap-1 text-gray-500 hover:text-gray-800"
+            onClick={handleCopyAddress}
+            className="relative flex flex-col items-center gap-1 text-gray-500 hover:text-gray-800"
           >
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
             </svg>
             <span className="text-xs">주소복사</span>
+            {copyToast && (
+              <span className="absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-gray-800 px-2 py-1 text-[10px] font-medium text-white shadow-lg">
+                복사됨
+              </span>
+            )}
           </button>
           <button
             onClick={() => navigator.share?.({ title: r.name, url: r.placeUrl })}

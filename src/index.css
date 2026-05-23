@@ -68,6 +68,17 @@ body {
 .menu-confetti span:nth-child(17) { --x: 132px; --y: -34px; animation-delay: 30ms; }
 .menu-confetti span:nth-child(18) { --x: 0; --y: -138px; animation-delay: 15ms; }
 
+@keyframes marquee {
+  0%   { transform: translateX(100vw); }
+  100% { transform: translateX(-100%); }
+}
+
+.notice-marquee {
+  display: inline-block;
+  white-space: nowrap;
+  animation: marquee 20s linear infinite;
+}
+
 @keyframes menu-confetti-pop {
   0% {
     opacity: 0;
