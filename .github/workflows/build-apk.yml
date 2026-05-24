@@ -62,16 +62,22 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --stacktrace
 
-      - name: Copy APK to dist
-        run: |
-          npm ci
-          npm run build
-          cp android/app/build/outputs/apk/release/app-release.apk dist/63map.apk
-
-      - name: Deploy to Firebase Hosting
-        uses: FirebaseExtended/action-hosting-deploy@v0
+      - name: Deploy web to Firebase Hosting
+        run: npm ci && npm run build
+      - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           channelId: live
           projectId: map63-database
+
+      - name: Upload APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: 63맵 APK
+          files: android/app/build/outputs/apk/release/app-release.apk
+          file_glob: false
+          body: "63맵 안드로이드 APK — 설치하려면 파일을 다운로드하세요."
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
