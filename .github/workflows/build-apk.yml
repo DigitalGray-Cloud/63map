@@ -61,12 +61,15 @@ jobs:
           KEY_ALIAS: map63
           KEY_PASSWORD: map63key
           ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
+          APK_VERSION_CODE: ${{ github.run_number }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --stacktrace
 
       - name: Deploy web to Firebase Hosting
-        run: npm ci && npm run build
+        run: |
+          npm ci && npm run build
+          echo '{"version":${{ github.run_number }}}' > dist/apk-version.json
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

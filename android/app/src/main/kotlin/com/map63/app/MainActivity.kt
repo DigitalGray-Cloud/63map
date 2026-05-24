@@ -17,6 +17,7 @@ class MainActivity : AppCompatActivity() {
             settings.domStorageEnabled = true
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
+            settings.userAgentString = settings.userAgentString + " Map63App/${BuildConfig.VERSION_NAME}"
             webViewClient = WebViewClient()
             loadUrl("https://63map.com")
         }

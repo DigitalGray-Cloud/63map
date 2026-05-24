@@ -11,8 +11,8 @@ android {
         applicationId = "com.map63.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = (System.getenv("APK_VERSION_CODE") ?: "1").toInt()
+        versionName = System.getenv("APK_VERSION_CODE") ?: "1"
     }
 
     signingConfigs {
@@ -30,6 +30,8 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
     }
+
+    buildFeatures { buildConfig = true }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

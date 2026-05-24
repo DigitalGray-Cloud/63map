@@ -8,6 +8,7 @@ import OpinionBoard from './components/OpinionBoard'
 import HelpModal from './components/HelpModal'
 import NoticeTicker from './components/NoticeTicker'
 import InstallPrompt from './components/InstallPrompt'
+import ApkUpdatePrompt from './components/ApkUpdatePrompt'
 import { useVisitLogger } from './hooks/useVisitLogger'
 import { usePlaces } from './hooks/usePlaces'
 import type { Place, Restaurant } from './hooks/usePlaces'
@@ -465,6 +466,7 @@ export default function App() {
       )}
 
       <InstallPrompt />
+      <ApkUpdatePrompt />
       {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
 
       <NoticeTicker />
