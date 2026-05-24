@@ -75,11 +75,11 @@ jobs:
           projectId: map63-database
 
       - name: Upload APK to GitHub Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: apk-latest
-          name: 63맵 APK
-          files: android/app/build/outputs/apk/release/app-release.apk
-          overwrite_files: true
-          body: "63맵 안드로이드 APK — 설치하려면 파일을 다운로드하세요."
-          token: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete apk-latest --yes 2>/dev/null || true
+          gh release create apk-latest \
+            --title "63맵 APK" \
+            --notes "63맵 안드로이드 APK" \
+            "android/app/build/outputs/apk/release/app-release.apk#63map.apk"
