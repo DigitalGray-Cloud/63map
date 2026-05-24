@@ -249,7 +249,10 @@ export default function App() {
       const lat = isMobile ? restaurant.lat - 0.001 : restaurant.lat
       mapInstance.panTo(new kakao.maps.LatLng(lat, restaurant.lng))
     }
-    if (isMobile) setTimeout(() => setMobileDetailOpen(true), 1500)
+    if (isMobile) {
+      navigator.vibrate?.([100, 50, 100])
+      setTimeout(() => setMobileDetailOpen(true), 1500)
+    }
   }
 
   const handleSearchSubmit = () => {
