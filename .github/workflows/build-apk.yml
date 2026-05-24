@@ -34,20 +34,14 @@ jobs:
             cp public/icon.png android/app/src/main/res/$dir/ic_launcher.png
           done
 
-      - name: Generate or restore keystore
+      - name: Generate keystore
         run: |
-          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/keystore.jks
-          else
-            keytool -genkeypair -v \
-              -keystore android/app/keystore.jks \
-              -alias map63 \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass map63store -keypass map63key \
-              -dname "CN=63map, O=63map, C=KR"
-            echo "::notice::Save this as KEYSTORE_BASE64 secret:"
-            base64 -w 0 android/app/keystore.jks
-          fi
+          keytool -genkeypair -v \
+            -keystore android/app/keystore.jks \
+            -alias map63 \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass map63store -keypass map63key \
+            -dname "CN=63map, O=63map, C=KR"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
