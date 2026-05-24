@@ -53,6 +53,7 @@ function PlacePin({ place, selected, onClick }: {
         className="cursor-pointer relative w-10 h-10 rounded-full flex items-center justify-center shadow-lg border-2 transition-all duration-150 hover:scale-110"
         style={{
           pointerEvents: 'auto',
+          touchAction: 'pan-x pan-y',
           clipPath: 'circle(50%)',
           background: selected ? style.color : '#ffffff',
           borderColor: selected ? style.border : style.color,
@@ -108,7 +109,7 @@ function ClusterPin({ count, isOpen, onClick }: { count: number; isOpen: boolean
           onClick()
         }}
         className="cursor-pointer w-11 h-11 rounded-full flex items-center justify-center shadow-lg border-2 font-black text-base transition-all duration-150 hover:scale-110"
-        style={{ pointerEvents: 'auto', clipPath: 'circle(50%)', background: isOpen ? '#f97316' : '#fff7ed', borderColor: '#f97316', color: isOpen ? '#fff' : '#ea580c' }}
+        style={{ pointerEvents: 'auto', touchAction: 'pan-x pan-y', clipPath: 'circle(50%)', background: isOpen ? '#f97316' : '#fff7ed', borderColor: '#f97316', color: isOpen ? '#fff' : '#ea580c' }}
       >
         {count}
       </div>
