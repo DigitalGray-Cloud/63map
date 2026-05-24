@@ -49,11 +49,9 @@ export default function CategoryBar({
 
         {/* 오른쪽: TODAY 배지 + 매뉴얼 */}
         <div className="flex min-w-0 items-center justify-end gap-2 max-sm:gap-1">
-          {todayCount !== null && (
-            <span className="flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-xs font-black text-white ring-1 ring-white/30 max-sm:px-2 max-sm:text-[10px]">
-              TODAY <span className="text-sm">{todayCount}</span>
-            </span>
-          )}
+          <span className="flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-xs font-black text-white ring-1 ring-white/30 max-sm:px-2 max-sm:text-[10px]">
+            TODAY {todayCount !== null && <span className="text-sm">{todayCount}</span>}
+          </span>
           <button
             type="button"
             onClick={onHelpClick}
