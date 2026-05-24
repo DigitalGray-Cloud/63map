@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-const APK_URL = 'https://github.com/DigitalGray-Cloud/63map/releases/download/apk-latest/app-release.apk'
+const APK_URL = 'https://github.com/DigitalGray-Cloud/63map/releases/download/apk-latest/63map.apk'
 
 export default function InstallPrompt() {
   const [prompt, setPrompt] = useState<Event & { prompt: () => void } | null>(null)
