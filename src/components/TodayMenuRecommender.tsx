@@ -9,6 +9,8 @@ type Props = {
   restaurants: Restaurant[]
   loading: boolean
   onPick: (restaurant: Restaurant) => void
+  mobileInline?: boolean
+  onShowDetail?: (restaurant: Restaurant) => void
 }
 
 const PREFERENCES: Array<{ value: Preference; emoji: string; label: string }> = [
@@ -38,7 +40,7 @@ function pickRandom<T>(items: T[]): T {
   return items[Math.floor(Math.random() * items.length)]
 }
 
-export default function TodayMenuRecommender({ restaurants, loading, onPick }: Props) {
+export default function TodayMenuRecommender({ restaurants, loading, onPick, mobileInline = false, onShowDetail }: Props) {
   const [open, setOpen] = useState(false)
   const [preference, setPreference] = useState<Preference>('전체')
   const [distanceFilter, setDistanceFilter] = useState<DistanceFilter>('전체')
@@ -101,7 +103,8 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick }: P
   }
 
   return (
-    <div className="absolute right-4 top-16 z-30 flex flex-col items-end gap-2 pointer-events-none max-sm:right-3 max-sm:top-16">
+    <div className={mobileInline ? "relative z-0 flex w-full flex-col items-stretch gap-2 pointer-events-auto" : "absolute right-4 top-16 z-30 flex flex-col items-end gap-2 pointer-events-none max-sm:hidden"}>
+      {!mobileInline && (
       <button
         type="button"
         onClick={() => setOpen(v => !v)}
@@ -115,9 +118,10 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick }: P
         </svg>
         <span className="whitespace-nowrap text-sm font-black leading-4">식당 추천</span>
       </button>
+      )}
 
-      {open && (
-        <section className="pointer-events-auto relative w-72 overflow-hidden rounded-2xl border border-orange-100 bg-white shadow-2xl max-sm:w-[calc(100vw-1rem)] mt-16">
+      {(open || mobileInline) && (
+        <section className={mobileInline ? "pointer-events-auto relative w-full overflow-hidden rounded-xl border border-orange-100 bg-white shadow-lg" : "pointer-events-auto relative w-72 overflow-hidden rounded-2xl border border-orange-100 bg-white shadow-2xl mt-16"}>
           {celebrating && (
             <div className="menu-confetti" aria-hidden="true">
               {Array.from({ length: 18 }, (_, i) => <span key={i} />)}
@@ -130,21 +134,23 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick }: P
                 <h2 className="text-xs font-bold text-gray-950">오늘의 식당 추천</h2>
                 <p className="text-[10px] font-medium text-orange-400">63빌딩 근처 DB 기준</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="flex h-6 w-6 items-center justify-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
-                aria-label="추천 패널 닫기"
-              >
-                <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <path d="M6 6l12 12" /><path d="M18 6L6 18" />
-                </svg>
-              </button>
+              {!mobileInline && (
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
+                  aria-label="추천 패널 닫기"
+                >
+                  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M6 6l12 12" /><path d="M18 6L6 18" />
+                  </svg>
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="space-y-2 px-3 py-2">
-            <div className="grid grid-cols-3 gap-1">
+          <div className="space-y-2 px-3 py-2 max-sm:space-y-1.5 max-sm:px-2.5 max-sm:py-1.5">
+            <div className="grid grid-cols-6 gap-1 max-sm:gap-0.5">
               {PREFERENCES.map(({ value, emoji, label }) => {
                 const active = preference === value
                 const count = counts.get(value) ?? 0
@@ -155,19 +161,19 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick }: P
                     onClick={() => { setPreference(value); setPicked(null); setRollingName('') }}
                     disabled={value !== '전체' && count === 0}
                     className={[
-                      'rounded-lg border px-1 py-1 text-center transition disabled:cursor-not-allowed disabled:opacity-40',
+                      'rounded-lg border px-1 py-1 text-center transition disabled:cursor-not-allowed disabled:opacity-40 max-sm:rounded-md max-sm:px-0.5 max-sm:py-0.5',
                       active ? 'border-orange-500 bg-orange-500 text-white shadow-md' : 'border-gray-200 bg-white text-gray-700 hover:border-orange-200 hover:bg-orange-50',
                     ].join(' ')}
                   >
-                    <span className="block text-base leading-5" aria-hidden="true">{emoji}</span>
-                    <span className="block text-[10px] font-bold leading-3">{label}</span>
-                    <span className={active ? 'block text-[9px] text-orange-50' : 'block text-[9px] text-gray-400'}>{count}곳</span>
+                    <span className="block text-base leading-5 max-sm:text-sm max-sm:leading-4" aria-hidden="true">{emoji}</span>
+                    <span className="block text-[10px] font-bold leading-3 max-sm:text-[9px]">{label}</span>
+                    <span className={active ? 'block text-[9px] text-orange-50 max-sm:hidden' : 'block text-[9px] text-gray-400 max-sm:hidden'}>{count}곳</span>
                   </button>
                 )
               })}
             </div>
 
-            <div className="grid grid-cols-4 gap-1">
+            <div className="grid grid-cols-4 gap-1 max-sm:gap-0.5">
               {DISTANCE_FILTERS.map(item => {
                 const active = distanceFilter === item.value
                 return (
@@ -176,7 +182,7 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick }: P
                     type="button"
                     onClick={() => { setDistanceFilter(item.value); setPicked(null); setRollingName('') }}
                     className={[
-                      'rounded-lg border px-1 py-1 text-[10px] font-bold transition',
+                      'rounded-lg border px-1 py-1 text-[10px] font-bold transition max-sm:rounded-md max-sm:py-0.5 max-sm:text-[9px]',
                       active ? 'border-gray-950 bg-gray-950 text-white shadow-md' : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50',
                     ].join(' ')}
                   >
@@ -186,12 +192,12 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick }: P
               })}
             </div>
 
-            <div className="rounded-xl border border-gray-100 bg-gray-50 px-2.5 py-2">
+            <div className="rounded-xl border border-gray-100 bg-gray-50 px-2.5 py-2 max-sm:py-1.5"> 
               <div className="flex items-center justify-between gap-2 mb-1">
                 <span className="text-[10px] font-semibold text-gray-500">추천 결과</span>
                 <span className="rounded-full bg-white px-1.5 py-0.5 text-[9px] font-medium text-gray-500 shadow-sm">{candidates.length}곳</span>
               </div>
-              <div className="flex min-h-8 items-center justify-center text-center">
+              <div className="flex min-h-8 items-center justify-center text-center max-sm:min-h-7">
                 {loading ? (
                   <span className="text-xs text-gray-500">불러오는 중...</span>
                 ) : candidates.length === 0 ? (
@@ -199,10 +205,10 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick }: P
                 ) : rolling ? (
                   <strong className="line-clamp-1 text-sm font-black text-orange-500">{rollingName}</strong>
                 ) : picked ? (
-                  <div className="min-w-0">
-                    <strong className="block truncate text-sm font-black text-gray-950">{picked.name}</strong>
-                    <span className="block text-[10px] text-gray-500">{picked.mainCategory} · {picked.categoryName.split(' > ').pop()}</span>
-                  </div>
+                  <button type="button" onClick={() => onShowDetail?.(picked)} className="min-w-0 max-w-full rounded-lg px-2 py-1 text-center transition hover:bg-white active:scale-[0.99]">
+                    <span className="block truncate text-sm font-black text-gray-950 underline-offset-2 hover:underline">{picked.name}</span>
+                    <span className="block truncate text-[10px] text-gray-500">{picked.mainCategory} · {picked.categoryName.split(' > ').pop()}</span>
+                  </button>
                 ) : (
                   <span className="text-xs text-gray-500">분류를 고르고 추천을 눌러주세요</span>
                 )}
@@ -213,7 +219,7 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick }: P
               type="button"
               onClick={recommend}
               disabled={loading || candidates.length === 0 || rolling}
-              className="flex h-8 w-full items-center justify-center gap-2 rounded-lg bg-gray-950 px-4 text-xs font-bold text-white shadow-lg transition hover:bg-gray-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-gray-300"
+              className="flex h-8 w-full items-center justify-center gap-2 rounded-lg bg-gray-950 px-4 text-xs font-bold text-white shadow-lg transition hover:bg-gray-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-gray-300 max-sm:h-7"
             >
               {rolling ? '고르는 중...' : picked ? '다시 추천' : '추천 시작'}
             </button>

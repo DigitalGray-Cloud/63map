@@ -66,7 +66,11 @@ function formatTime(value?: Timestamp) {
   return value.toDate().toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-export default function OpinionBoard() {
+type Props = {
+  mobileInline?: boolean
+}
+
+export default function OpinionBoard({ mobileInline = false }: Props) {
   const [open, setOpen] = useState(false)
   const [opinions, setOpinions] = useState<Opinion[]>([])
   const [name, setName] = useState('')
@@ -252,7 +256,8 @@ export default function OpinionBoard() {
   }
 
   return (
-    <div className="absolute right-4 top-32 z-30 flex flex-col items-end gap-2 pointer-events-none max-sm:right-3 max-sm:top-32">
+    <div className={mobileInline ? "relative z-0 flex w-full flex-col items-stretch gap-2 pointer-events-auto" : "absolute right-4 top-32 z-30 flex flex-col items-end gap-2 pointer-events-none max-sm:hidden"}>
+      {!mobileInline && (
       <button
         type="button"
         onClick={() => setOpen(value => !value)}
@@ -263,9 +268,10 @@ export default function OpinionBoard() {
         <span className="text-lg" aria-hidden="true">💬</span>
         <span className="whitespace-nowrap text-sm font-black leading-4">자유 의견</span>
       </button>
+      )}
 
-      {open && (
-        <section className="pointer-events-auto relative flex max-h-[calc(100vh-9.5rem)] w-72 flex-col overflow-hidden rounded-2xl border border-teal-100 bg-white shadow-2xl max-sm:max-h-[calc(100vh-10rem)] max-sm:w-[calc(100vw-1rem)]">
+      {(open || mobileInline) && (
+        <section className={mobileInline ? "pointer-events-auto relative flex max-h-72 w-full flex-col overflow-hidden rounded-xl border border-teal-100 bg-white shadow-lg" : "pointer-events-auto relative flex max-h-[calc(100vh-9.5rem)] w-72 flex-col overflow-hidden rounded-2xl border border-teal-100 bg-white shadow-2xl"}>
           <div className="border-b border-gray-100 px-2.5 py-1.5">
             <div className="flex items-start justify-between gap-3">
               <div>

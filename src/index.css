@@ -68,6 +68,15 @@ body {
 .menu-confetti span:nth-child(17) { --x: 132px; --y: -34px; animation-delay: 30ms; }
 .menu-confetti span:nth-child(18) { --x: 0; --y: -138px; animation-delay: 15ms; }
 
+@keyframes fade-up-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-up-in {
+  animation: fade-up-in 0.5s ease-out forwards;
+}
+
 @keyframes marquee {
   0%   { transform: translateX(100vw); }
   100% { transform: translateX(-100%); }

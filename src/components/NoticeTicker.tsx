@@ -7,7 +7,7 @@ export default function NoticeTicker() {
   const text = NOTICES.join('　　　　　　')
 
   return (
-    <div className="absolute bottom-0 left-0 right-0 z-20 overflow-hidden bg-orange-500/90 backdrop-blur-sm">
+    <div className="absolute bottom-0 left-0 right-0 z-20 overflow-hidden bg-orange-500/90 backdrop-blur-sm max-sm:hidden">
       <div className="flex items-center">
         <span className="flex-shrink-0 bg-orange-600 px-3 py-1.5 text-[11px] font-black text-white tracking-wide">
           공지

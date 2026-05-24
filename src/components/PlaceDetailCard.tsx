@@ -4,9 +4,10 @@ import type { Place } from '../hooks/usePlaces'
 interface Props {
   place: Place
   onClose: () => void
+  mobileInline?: boolean
 }
 
-export default function PlaceDetailCard({ place: r, onClose }: Props) {
+export default function PlaceDetailCard({ place: r, onClose, mobileInline = false }: Props) {
   const [copyToast, setCopyToast] = useState(false)
 
   const handleCopyAddress = async () => {
@@ -24,7 +25,7 @@ export default function PlaceDetailCard({ place: r, onClose }: Props) {
     : `${r.distance}m`
 
   return (
-    <div className="absolute right-4 bottom-10 z-30 w-80 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden max-sm:w-[calc(100vw-2rem)] max-sm:right-4">
+    <div className={mobileInline ? "relative w-full overflow-hidden rounded-xl border border-gray-100 bg-white shadow-lg" : "absolute right-4 bottom-10 z-30 w-80 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden max-sm:hidden"}>
       {/* 썸네일 이미지 */}
       {r.photoUrl && (
         <div className="w-full h-36 overflow-hidden">

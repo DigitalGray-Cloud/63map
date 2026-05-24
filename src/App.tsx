@@ -14,7 +14,8 @@ import type { Category } from './types'
 
 const CENTER = { lat: 37.5208, lng: 126.9401 }
 const MOBILE_CENTER = { lat: 37.5208, lng: 126.9386 }
-const BUILDING_63 = { lat: 37.5191, lng: 126.9407 }
+const MOBILE_PANEL_CENTER = { lat: 37.5208 - 0.002, lng: 126.9386 }
+const BUILDING_63 = { lat: 37.5196, lng: 126.9403 }
 
 type KakaoReady = 'loading' | 'ready' | 'error'
 
@@ -164,7 +165,7 @@ export default function App() {
   const { todayCount } = useVisitLogger()
   const [searchResultIndex, setSearchResultIndex] = useState(0)
   const [lastSearchQuery, setLastSearchQuery] = useState('')
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 640px)').matches)
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 640)
   const mapCenter = isMobile ? MOBILE_CENTER : CENTER
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
   const [openClusterId, setOpenClusterId] = useState<string | null>(null)
@@ -175,11 +176,10 @@ export default function App() {
   const { places, loading: dbLoading } = usePlaces()
 
   useEffect(() => {
-    const media = window.matchMedia('(max-width: 640px)')
-    const syncMobile = () => setIsMobile(media.matches)
+    const syncMobile = () => setIsMobile(window.innerWidth <= 640)
     syncMobile()
-    media.addEventListener('change', syncMobile)
-    return () => media.removeEventListener('change', syncMobile)
+    window.addEventListener('resize', syncMobile)
+    return () => window.removeEventListener('resize', syncMobile)
   }, [])
 
   useEffect(() => {
@@ -244,10 +244,11 @@ export default function App() {
     setSearchResultIndex(0)
     setLastSearchQuery('')
     setSelectedPlace(restaurant)
-    setMobileDetailOpen(false)
     if (mapInstance) {
-      mapInstance.panTo(new kakao.maps.LatLng(restaurant.lat, restaurant.lng))
+      const lat = isMobile ? restaurant.lat - 0.001 : restaurant.lat
+      mapInstance.panTo(new kakao.maps.LatLng(lat, restaurant.lng))
     }
+    if (isMobile) setTimeout(() => setMobileDetailOpen(true), 1500)
   }
 
   const handleSearchSubmit = () => {
@@ -309,7 +310,7 @@ export default function App() {
           draggable
           style={{ width: '100%', height: '100%' }}
           onCreate={m => setMapInstance(m)}
-          onClick={() => { if (ignoreNextMapClickRef.current) { ignoreNextMapClickRef.current = false; return } setSelectedPlace(null); setMobileDetailOpen(false); setOpenClusterId(null) }}
+          onClick={() => { if (ignoreNextMapClickRef.current) { ignoreNextMapClickRef.current = false; return } if (mobilePanelOpen) return; setSelectedPlace(null); setMobileDetailOpen(false); setOpenClusterId(null) }}
         >
           <CustomOverlayMap position={BUILDING_63} zIndex={30} xAnchor={0.5} yAnchor={1}>
             <LandmarkLabel />
@@ -407,7 +408,7 @@ export default function App() {
       )}
 
       {isMobile && selectedPlace && mobileDetailOpen && (
-        <div className={mobilePanelOpen ? "absolute bottom-4 left-2 right-2 z-[80] max-h-[56dvh] overflow-y-auto rounded-2xl bg-white shadow-2xl ring-4 ring-white" : "absolute bottom-20 left-3 right-3 z-50 max-h-[62dvh] overflow-y-auto"}>
+        <div className={`animate-fade-up-in ${mobilePanelOpen ? "absolute bottom-4 left-2 right-2 z-[80] max-h-[56dvh] overflow-y-auto rounded-2xl bg-white shadow-2xl ring-4 ring-white" : "absolute bottom-20 left-3 right-3 z-50 max-h-[62dvh] overflow-y-auto"}`}>
           <PlaceDetailCard
             place={selectedPlace}
             onClose={() => setMobileDetailOpen(false)}
@@ -419,7 +420,10 @@ export default function App() {
       {isMobile && !mobilePanelOpen && !mobileDetailOpen && (
         <button
           type="button"
-          onClick={() => setMobilePanelOpen(true)}
+          onClick={() => {
+            setMobilePanelOpen(true)
+            if (mapInstance) mapInstance.panTo(new kakao.maps.LatLng(MOBILE_PANEL_CENTER.lat, MOBILE_PANEL_CENTER.lng))
+          }}
           className="absolute bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-gray-950 px-4 py-2 text-xs font-black text-white shadow-2xl ring-4 ring-white/80"
           aria-label="하단 패널 열기"
         >
@@ -433,7 +437,10 @@ export default function App() {
             <span className="h-1 w-10 rounded-full bg-gray-300" aria-hidden="true" />
             <button
               type="button"
-              onClick={() => setMobilePanelOpen(false)}
+              onClick={() => {
+                setMobilePanelOpen(false)
+                if (mapInstance) mapInstance.panTo(new kakao.maps.LatLng(MOBILE_CENTER.lat, MOBILE_CENTER.lng))
+              }}
               className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-gray-500 transition hover:bg-gray-200"
               aria-label="하단 패널 닫기"
             >

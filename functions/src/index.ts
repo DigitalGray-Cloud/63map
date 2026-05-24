@@ -1,6 +1,8 @@
 import * as admin from 'firebase-admin'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
-import { onRequest } from 'firebase-functions/v2/https'
+import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https'
+import { defineSecret } from 'firebase-functions/params'
+import * as bcrypt from 'bcryptjs'
 import axios from 'axios'
 
 admin.initializeApp()
@@ -210,3 +212,103 @@ export const manualSync = onRequest(
     }
   },
 )
+
+// ── Opinion Board ────────────────────────────────────────────────────────────
+
+const masterCode = defineSecret('MASTER_CODE')
+const callOpts = () => ({ region: 'asia-northeast3' as const, secrets: [masterCode] })
+const SALT_ROUNDS = 10
+
+async function checkPassword(input: string, stored: string, hashed: boolean | string | undefined): Promise<boolean> {
+  const master = masterCode.value()
+  if (master && input === master) return true
+  if (hashed === 'bcrypt') return bcrypt.compare(input, stored)
+  if (hashed === true) {
+    // SHA-256 legacy (transitional — client used Web Crypto before server migration)
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))
+    const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('')
+    return hex === stored
+  }
+  return input === stored
+}
+
+export const opinionCreate = onCall(callOpts(), async (req) => {
+  const { name, content, password } = req.data as { name: string; content: string; password: string }
+  if (!content?.trim() || !password) throw new HttpsError('invalid-argument', 'content and password required')
+  const hash = await bcrypt.hash(password, SALT_ROUNDS)
+  const ref = await db.collection('opinions').add({
+    name: (name || '').trim() || '한화인',
+    content: content.trim(),
+    password: hash,
+    hashed: 'bcrypt',
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    isDeleted: false,
+    editHistory: [],
+  })
+  return { id: ref.id }
+})
+
+export const opinionDelete = onCall(callOpts(), async (req) => {
+  const { opinionId, password } = req.data as { opinionId: string; password: string }
+  if (!opinionId || !password) throw new HttpsError('invalid-argument', 'opinionId and password required')
+  const snap = await db.collection('opinions').doc(opinionId).get()
+  if (!snap.exists) throw new HttpsError('not-found', 'opinion not found')
+  const data = snap.data()!
+  const ok = await checkPassword(password, data.password, data.hashed)
+  if (!ok) throw new HttpsError('permission-denied', 'wrong password')
+  await snap.ref.update({
+    isDeleted: true,
+    deletedAt: admin.firestore.FieldValue.serverTimestamp(),
+    deletedByMaster: masterCode.value() ? password === masterCode.value() : false,
+  })
+  return { success: true }
+})
+
+export const opinionEdit = onCall(callOpts(), async (req) => {
+  const { opinionId, content, password } = req.data as { opinionId: string; content: string; password: string }
+  if (!opinionId || !content?.trim() || !password) throw new HttpsError('invalid-argument', 'opinionId, content, password required')
+  const snap = await db.collection('opinions').doc(opinionId).get()
+  if (!snap.exists) throw new HttpsError('not-found', 'opinion not found')
+  const data = snap.data()!
+  const ok = await checkPassword(password, data.password, data.hashed)
+  if (!ok) throw new HttpsError('permission-denied', 'wrong password')
+  await snap.ref.update({
+    content: content.trim(),
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    editedByMaster: masterCode.value() ? password === masterCode.value() : false,
+    editHistory: admin.firestore.FieldValue.arrayUnion({ content: data.content, editedAt: new Date().toISOString() }),
+  })
+  return { success: true }
+})
+
+export const commentCreate = onCall(callOpts(), async (req) => {
+  const { opinionId, name, content, password } = req.data as { opinionId: string; name: string; content: string; password: string }
+  if (!opinionId || !content?.trim() || !password) throw new HttpsError('invalid-argument', 'opinionId, content, password required')
+  const hash = await bcrypt.hash(password, SALT_ROUNDS)
+  const ref = await db.collection('opinions').doc(opinionId).collection('comments').add({
+    name: (name || '').trim() || '한화인',
+    content: content.trim(),
+    password: hash,
+    hashed: 'bcrypt',
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    isDeleted: false,
+  })
+  return { id: ref.id }
+})
+
+export const commentDelete = onCall(callOpts(), async (req) => {
+  const { opinionId, commentId, password } = req.data as { opinionId: string; commentId: string; password: string }
+  if (!opinionId || !commentId || !password) throw new HttpsError('invalid-argument', 'opinionId, commentId, password required')
+  const snap = await db.collection('opinions').doc(opinionId).collection('comments').doc(commentId).get()
+  if (!snap.exists) throw new HttpsError('not-found', 'comment not found')
+  const data = snap.data()!
+  const ok = await checkPassword(password, data.password, data.hashed)
+  if (!ok) throw new HttpsError('permission-denied', 'wrong password')
+  await snap.ref.update({
+    isDeleted: true,
+    deletedAt: admin.firestore.FieldValue.serverTimestamp(),
+    deletedByMaster: masterCode.value() ? password === masterCode.value() : false,
+  })
+  return { success: true }
+})
