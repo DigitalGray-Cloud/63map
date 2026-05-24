@@ -194,6 +194,38 @@ async function syncAllPlaces(): Promise<number> {
   return all.length
 }
 
+// ── Visit Counter API ────────────────────────────────────────────────────────
+
+export const trackVisit = onRequest(
+  { region: 'asia-northeast3', cors: true },
+  async (req, res) => {
+    if (req.method !== 'POST') { res.status(405).json({ error: 'POST only' }); return }
+    try {
+      const today = new Date().toISOString().slice(0, 10)
+      const statsRef = db.collection('visit_stats').doc(today)
+
+      const count = await db.runTransaction(async tx => {
+        const snap = await tx.get(statsRef)
+        const current = snap.exists ? ((snap.data()?.count as number) || 0) : 0
+        const next = current + 1
+        tx.set(statsRef, { count: next, date: today }, { merge: true })
+        return next
+      })
+
+      await db.collection('visit_logs').add({
+        date: today,
+        sequence: count,
+        startedAt: admin.firestore.FieldValue.serverTimestamp(),
+      })
+
+      res.json({ count })
+    } catch (e) {
+      console.error('trackVisit error', e)
+      res.status(500).json({ error: String(e) })
+    }
+  },
+)
+
 export const scheduledSync = onSchedule(
   { schedule: '0 18 * * *', timeZone: 'UTC', secrets: ['KAKAO_REST_KEY'], region: 'asia-northeast3' },
   async () => { await syncAllPlaces() },

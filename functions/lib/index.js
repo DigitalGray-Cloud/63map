@@ -36,10 +36,12 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.manualSync = exports.scheduledSync = void 0;
+exports.commentDelete = exports.commentCreate = exports.opinionEdit = exports.opinionDelete = exports.opinionCreate = exports.manualSync = exports.scheduledSync = exports.trackVisit = void 0;
 const admin = __importStar(require("firebase-admin"));
 const scheduler_1 = require("firebase-functions/v2/scheduler");
 const https_1 = require("firebase-functions/v2/https");
+const params_1 = require("firebase-functions/params");
+const bcrypt = __importStar(require("bcryptjs"));
 const axios_1 = __importDefault(require("axios"));
 admin.initializeApp();
 const db = admin.firestore();
@@ -197,6 +199,34 @@ async function syncAllPlaces() {
     }
     return all.length;
 }
+// ── Visit Counter API ────────────────────────────────────────────────────────
+exports.trackVisit = (0, https_1.onRequest)({ region: 'asia-northeast3', cors: true }, async (req, res) => {
+    if (req.method !== 'POST') {
+        res.status(405).json({ error: 'POST only' });
+        return;
+    }
+    try {
+        const today = new Date().toISOString().slice(0, 10);
+        const statsRef = db.collection('visit_stats').doc(today);
+        const count = await db.runTransaction(async (tx) => {
+            const snap = await tx.get(statsRef);
+            const current = snap.exists ? (snap.data()?.count || 0) : 0;
+            const next = current + 1;
+            tx.set(statsRef, { count: next, date: today }, { merge: true });
+            return next;
+        });
+        await db.collection('visit_logs').add({
+            date: today,
+            sequence: count,
+            startedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        res.json({ count });
+    }
+    catch (e) {
+        console.error('trackVisit error', e);
+        res.status(500).json({ error: String(e) });
+    }
+});
 exports.scheduledSync = (0, scheduler_1.onSchedule)({ schedule: '0 18 * * *', timeZone: 'UTC', secrets: ['KAKAO_REST_KEY'], region: 'asia-northeast3' }, async () => { await syncAllPlaces(); });
 exports.manualSync = (0, https_1.onRequest)({ secrets: ['KAKAO_REST_KEY'], region: 'asia-northeast3', cors: true }, async (req, res) => {
     if (req.method !== 'POST') {
@@ -211,5 +241,110 @@ exports.manualSync = (0, https_1.onRequest)({ secrets: ['KAKAO_REST_KEY'], regio
         console.error(e);
         res.status(500).json({ success: false, error: String(e) });
     }
+});
+// ── Opinion Board ────────────────────────────────────────────────────────────
+const masterCode = (0, params_1.defineSecret)('MASTER_CODE');
+const callOpts = () => ({ region: 'asia-northeast3', secrets: [masterCode] });
+const SALT_ROUNDS = 10;
+async function checkPassword(input, stored, hashed) {
+    const master = masterCode.value();
+    if (master && input === master)
+        return true;
+    if (hashed === 'bcrypt')
+        return bcrypt.compare(input, stored);
+    if (hashed === true) {
+        // SHA-256 legacy (transitional — client used Web Crypto before server migration)
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+        const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        return hex === stored;
+    }
+    return input === stored;
+}
+exports.opinionCreate = (0, https_1.onCall)(callOpts(), async (req) => {
+    const { name, content, password } = req.data;
+    if (!content?.trim() || !password)
+        throw new https_1.HttpsError('invalid-argument', 'content and password required');
+    const hash = await bcrypt.hash(password, SALT_ROUNDS);
+    const ref = await db.collection('opinions').add({
+        name: (name || '').trim() || '한화인',
+        content: content.trim(),
+        password: hash,
+        hashed: 'bcrypt',
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        isDeleted: false,
+        editHistory: [],
+    });
+    return { id: ref.id };
+});
+exports.opinionDelete = (0, https_1.onCall)(callOpts(), async (req) => {
+    const { opinionId, password } = req.data;
+    if (!opinionId || !password)
+        throw new https_1.HttpsError('invalid-argument', 'opinionId and password required');
+    const snap = await db.collection('opinions').doc(opinionId).get();
+    if (!snap.exists)
+        throw new https_1.HttpsError('not-found', 'opinion not found');
+    const data = snap.data();
+    const ok = await checkPassword(password, data.password, data.hashed);
+    if (!ok)
+        throw new https_1.HttpsError('permission-denied', 'wrong password');
+    await snap.ref.update({
+        isDeleted: true,
+        deletedAt: admin.firestore.FieldValue.serverTimestamp(),
+        deletedByMaster: masterCode.value() ? password === masterCode.value() : false,
+    });
+    return { success: true };
+});
+exports.opinionEdit = (0, https_1.onCall)(callOpts(), async (req) => {
+    const { opinionId, content, password } = req.data;
+    if (!opinionId || !content?.trim() || !password)
+        throw new https_1.HttpsError('invalid-argument', 'opinionId, content, password required');
+    const snap = await db.collection('opinions').doc(opinionId).get();
+    if (!snap.exists)
+        throw new https_1.HttpsError('not-found', 'opinion not found');
+    const data = snap.data();
+    const ok = await checkPassword(password, data.password, data.hashed);
+    if (!ok)
+        throw new https_1.HttpsError('permission-denied', 'wrong password');
+    await snap.ref.update({
+        content: content.trim(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        editedByMaster: masterCode.value() ? password === masterCode.value() : false,
+        editHistory: admin.firestore.FieldValue.arrayUnion({ content: data.content, editedAt: new Date().toISOString() }),
+    });
+    return { success: true };
+});
+exports.commentCreate = (0, https_1.onCall)(callOpts(), async (req) => {
+    const { opinionId, name, content, password } = req.data;
+    if (!opinionId || !content?.trim() || !password)
+        throw new https_1.HttpsError('invalid-argument', 'opinionId, content, password required');
+    const hash = await bcrypt.hash(password, SALT_ROUNDS);
+    const ref = await db.collection('opinions').doc(opinionId).collection('comments').add({
+        name: (name || '').trim() || '한화인',
+        content: content.trim(),
+        password: hash,
+        hashed: 'bcrypt',
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        isDeleted: false,
+    });
+    return { id: ref.id };
+});
+exports.commentDelete = (0, https_1.onCall)(callOpts(), async (req) => {
+    const { opinionId, commentId, password } = req.data;
+    if (!opinionId || !commentId || !password)
+        throw new https_1.HttpsError('invalid-argument', 'opinionId, commentId, password required');
+    const snap = await db.collection('opinions').doc(opinionId).collection('comments').doc(commentId).get();
+    if (!snap.exists)
+        throw new https_1.HttpsError('not-found', 'comment not found');
+    const data = snap.data();
+    const ok = await checkPassword(password, data.password, data.hashed);
+    if (!ok)
+        throw new https_1.HttpsError('permission-denied', 'wrong password');
+    await snap.ref.update({
+        isDeleted: true,
+        deletedAt: admin.firestore.FieldValue.serverTimestamp(),
+        deletedByMaster: masterCode.value() ? password === masterCode.value() : false,
+    });
+    return { success: true };
 });
 //# sourceMappingURL=index.js.map
