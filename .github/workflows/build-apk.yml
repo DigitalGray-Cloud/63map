@@ -40,7 +40,8 @@ jobs:
             -keystore android/app/keystore.jks \
             -alias map63 \
             -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass map63store -keypass map63key \
+            -storetype JKS \
+            -storepass map63key -keypass map63key \
             -dname "CN=63map, O=63map, C=KR"
 
       - name: Setup Gradle
@@ -53,7 +54,7 @@ jobs:
       - name: Build release APK
         working-directory: android
         env:
-          KEY_STORE_PASSWORD: map63store
+          KEY_STORE_PASSWORD: map63key
           KEY_ALIAS: map63
           KEY_PASSWORD: map63key
           ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}

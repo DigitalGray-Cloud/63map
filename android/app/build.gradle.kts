@@ -18,7 +18,7 @@ android {
     signingConfigs {
         create("release") {
             storeFile = file("keystore.jks")
-            storePassword = System.getenv("KEY_STORE_PASSWORD") ?: "map63store"
+            storePassword = System.getenv("KEY_STORE_PASSWORD") ?: "map63key"
             keyAlias = System.getenv("KEY_ALIAS") ?: "map63"
             keyPassword = System.getenv("KEY_PASSWORD") ?: "map63key"
         }
