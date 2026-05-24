@@ -8,8 +8,6 @@ import {
 } from 'firebase/firestore'
 import { db } from '../firebase'
 
-// visit_stats/{YYYY-MM-DD}: { count: number, date: string }
-// visit_logs/{auto-id}: { date, sequence, startedAt }
 export function useVisitLogger() {
   const [todayCount, setTodayCount] = useState<number | null>(null)
 
