@@ -9,6 +9,7 @@ import HelpModal from './components/HelpModal'
 import NoticeTicker from './components/NoticeTicker'
 import InstallPrompt from './components/InstallPrompt'
 import ApkUpdatePrompt from './components/ApkUpdatePrompt'
+import TodayBoard from './components/TodayBoard'
 import { useVisitLogger } from './hooks/useVisitLogger'
 import { usePlaces } from './hooks/usePlaces'
 import type { Place, Restaurant } from './hooks/usePlaces'
@@ -290,8 +291,19 @@ export default function App() {
         onSearchChange={setSearchQuery}
         onSearchClear={() => { setSearchQuery(''); setSelectedPlace(null); setSearchResultIndex(0); setLastSearchQuery('') }}
         onSearchSubmit={handleSearchSubmit}
-        onHelpClick={() => setHelpOpen(true)}
-        todayCount={todayCount}
+      />
+      <TodayBoard
+        visitCount={todayCount}
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => setHelpOpen(true)}
+            className="flex items-center gap-1 rounded-full bg-white/90 px-3 py-2 text-xs font-bold text-gray-700 shadow-lg ring-4 ring-white/80 hover:bg-white transition h-10 max-sm:hidden"
+            aria-label="매뉴얼"
+          >
+            📖 매뉴얼
+          </button>
+        }
       />
 
       {kakaoReady === 'error' ? (
