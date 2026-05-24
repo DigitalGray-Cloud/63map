@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#f97316" />
     <title>63맵 - 오늘 뭐먹지? 63맵에서 찾자!</title>
     <meta name="description" content="여의도 63빌딩 주변 맛집과 식당 추천을 지도에서 빠르게 확인하세요. 63빌딩 근처 한식, 중식, 분식, 양식 식당을 찾아볼 수 있습니다." />
     <meta name="robots" content="index, follow, max-image-preview:large" />
@@ -74,5 +77,10 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js'));
+      }
+    </script>
   </body>
 </html>

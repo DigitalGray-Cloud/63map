@@ -1,0 +1,76 @@
+name: Build & Deploy APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools
+        run: sdkmanager "build-tools;34.0.0" "platforms;android-34"
+
+      - name: Copy app icon
+        run: |
+          for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            mkdir -p android/app/src/main/res/$dir
+            cp public/icon.png android/app/src/main/res/$dir/ic_launcher.png
+          done
+
+      - name: Generate or restore keystore
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/keystore.jks
+          else
+            keytool -genkeypair -v \
+              -keystore android/app/keystore.jks \
+              -alias map63 \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass map63store -keypass map63key \
+              -dname "CN=63map, O=63map, C=KR"
+            echo "::notice::Save this as KEYSTORE_BASE64 secret:"
+            base64 -w 0 android/app/keystore.jks
+          fi
+
+      - name: Setup Gradle wrapper
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Generate gradlew
+        working-directory: android
+        run: gradle wrapper --gradle-version 8.6
+
+      - name: Build release APK
+        working-directory: android
+        env:
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD || 'map63store' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'map63' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'map63key' }}
+        run: ./gradlew assembleRelease
+
+      - name: Copy APK to dist
+        run: |
+          npm ci
+          npm run build
+          cp android/app/build/outputs/apk/release/app-release.apk dist/63map.apk
+
+      - name: Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          channelId: live
+          projectId: map63-database
