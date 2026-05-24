@@ -3,10 +3,8 @@ import {
   addDoc,
   collection,
   doc,
-  increment,
-  onSnapshot,
+  runTransaction,
   serverTimestamp,
-  setDoc,
 } from 'firebase/firestore'
 import { db } from '../firebase'
 
@@ -19,12 +17,15 @@ export function useVisitLogger() {
     const today = new Date().toISOString().slice(0, 10)
     const statsRef = doc(db, 'visit_stats', today)
 
-    // 방문 카운트 증가 (백그라운드)
-    setDoc(statsRef, { count: increment(1), date: today }, { merge: true })
-      .then(async () => {
-        const { getDoc } = await import('firebase/firestore')
-        const snap = await getDoc(statsRef)
-        const count = (snap.data()?.count as number) ?? 1
+    runTransaction(db, async tx => {
+      const snap = await tx.get(statsRef)
+      const current = snap.exists() ? ((snap.data().count as number) || 0) : 0
+      const next = current + 1
+      tx.set(statsRef, { count: next, date: today }, { merge: true })
+      return next
+    })
+      .then(count => {
+        setTodayCount(count)
         return addDoc(collection(db, 'visit_logs'), {
           date: today,
           sequence: count,
@@ -32,14 +33,6 @@ export function useVisitLogger() {
         })
       })
       .catch(console.error)
-
-    // 실시간 구독으로 캐시에서 즉시 표시
-    const unsub = onSnapshot(statsRef, snap => {
-      const count = snap.data()?.count as number | undefined
-      if (count !== undefined) setTodayCount(count)
-    })
-
-    return unsub
   }, [])
 
   return { todayCount }
