@@ -1,4 +1,4 @@
-const CACHE = 'map63-v1';
+const CACHE = 'map63-v2';
 const PRECACHE = ['/', '/index.html', '/manifest.json'];
 
 self.addEventListener('install', e => {
