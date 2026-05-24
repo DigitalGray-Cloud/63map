@@ -9,6 +9,8 @@ interface Props {
   onSearchChange: (q: string) => void
   onSearchClear: () => void
   onSearchSubmit: () => void
+  onHelpClick: () => void
+  todayCount: number | null
 }
 
 export default function CategoryBar({
@@ -18,6 +20,8 @@ export default function CategoryBar({
   onSearchChange,
   onSearchClear,
   onSearchSubmit,
+  onHelpClick,
+  todayCount,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -25,7 +29,9 @@ export default function CategoryBar({
     <div className="absolute top-0 left-0 right-0 z-20 pointer-events-none">
 
       {/* ── 주황 헤더 바 ── */}
-      <div className="pointer-events-auto bg-orange-500 px-4 py-2.5 flex items-center justify-center shadow-md max-sm:px-3 max-sm:py-2">
+      <div className="pointer-events-auto bg-orange-500 px-4 py-2.5 grid grid-cols-3 items-center shadow-md max-sm:grid-cols-[1fr_auto_1fr] max-sm:px-3 max-sm:py-2">
+        <div />
+
         {/* 중앙: 파비콘 + 63맵 (클릭 시 새로고침) */}
         <div
           className="flex items-center justify-center gap-2 cursor-pointer select-none max-sm:gap-1.5"
@@ -39,6 +45,23 @@ export default function CategoryBar({
             onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
           />
           <span className="text-white text-xl font-black tracking-tight max-sm:text-lg">63맵</span>
+        </div>
+
+        {/* 오른쪽: TODAY 배지 + 매뉴얼 */}
+        <div className="flex min-w-0 items-center justify-end gap-2 max-sm:gap-1">
+          {todayCount !== null && (
+            <span className="flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-xs font-black text-white ring-1 ring-white/30 max-sm:px-2 max-sm:text-[10px]">
+              TODAY <span className="text-sm">{todayCount}</span>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onHelpClick}
+            className="flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30 hover:bg-white/30 transition max-sm:hidden"
+            aria-label="매뉴얼"
+          >
+            📖 매뉴얼
+          </button>
         </div>
       </div>
 
