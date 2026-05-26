@@ -10,11 +10,11 @@ service cloud.firestore {
       allow write: if false;
     }
     match /visit_stats/{date} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if false;
     }
     match /visit_logs/{id} {
-      allow read: if false;
-      allow create: if true;
+      allow read, write: if false;
     }
     match /today_items/{id} {
       allow read: if true;

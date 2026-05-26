@@ -1,36 +1,39 @@
 import { useEffect, useState } from 'react'
-import {
-  addDoc,
-  collection,
-  doc,
-  runTransaction,
-  serverTimestamp,
-} from 'firebase/firestore'
-import { db } from '../firebase'
+
+const TRACK_VISIT_URL = 'https://asia-northeast3-map63-database.cloudfunctions.net/trackVisit'
+const pageVisitId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+  ? crypto.randomUUID()
+  : String(Date.now()) + '-' + Math.random().toString(36).slice(2)
+
+type TrackVisitResponse = {
+  count: number
+  date: string
+  sequence: number
+}
 
 export function useVisitLogger() {
   const [todayCount, setTodayCount] = useState<number | null>(null)
 
   useEffect(() => {
-    const today = new Date().toISOString().slice(0, 10)
-    const statsRef = doc(db, 'visit_stats', today)
+    const controller = new AbortController()
 
-    runTransaction(db, async tx => {
-      const snap = await tx.get(statsRef)
-      const current = snap.exists() ? ((snap.data().count as number) || 0) : 0
-      const next = current + 1
-      tx.set(statsRef, { count: next, date: today }, { merge: true })
-      return next
+    fetch(TRACK_VISIT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestId: pageVisitId }),
+      signal: controller.signal,
     })
-      .then(count => {
-        setTodayCount(count)
-        return addDoc(collection(db, 'visit_logs'), {
-          date: today,
-          sequence: count,
-          startedAt: serverTimestamp(),
-        })
+      .then(async res => {
+        if (!res.ok) throw new Error('trackVisit failed: ' + res.status)
+        return res.json() as Promise<TrackVisitResponse>
       })
-      .catch(console.error)
+      .then(data => setTodayCount(data.count))
+      .catch(error => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        console.error(error)
+      })
+
+    return () => controller.abort()
   }, [])
 
   return { todayCount }

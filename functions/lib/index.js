@@ -200,27 +200,56 @@ async function syncAllPlaces() {
     return all.length;
 }
 // ── Visit Counter API ────────────────────────────────────────────────────────
+function todayInSeoul() {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Seoul',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
+}
+function sanitizeRequestId(value) {
+    if (typeof value !== 'string')
+        return db.collection('visit_logs').doc().id;
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.length > 120)
+        return db.collection('visit_logs').doc().id;
+    return trimmed.replace(/[^a-zA-Z0-9_-]/g, '_');
+}
 exports.trackVisit = (0, https_1.onRequest)({ region: 'asia-northeast3', cors: true }, async (req, res) => {
     if (req.method !== 'POST') {
         res.status(405).json({ error: 'POST only' });
         return;
     }
     try {
-        const today = new Date().toISOString().slice(0, 10);
-        const statsRef = db.collection('visit_stats').doc(today);
-        const count = await db.runTransaction(async (tx) => {
+        const date = todayInSeoul();
+        const requestId = sanitizeRequestId(req.body?.requestId);
+        const statsRef = db.collection('visit_stats').doc(date);
+        const logRef = db.collection('visit_logs').doc(requestId);
+        const result = await db.runTransaction(async (tx) => {
+            const existingLog = await tx.get(logRef);
+            if (existingLog.exists) {
+                const data = existingLog.data() ?? {};
+                const existingSequence = data.sequence ?? 0;
+                const existingCount = data.count ?? existingSequence;
+                return { count: existingCount, sequence: existingSequence, date, duplicate: true };
+            }
             const snap = await tx.get(statsRef);
             const current = snap.exists ? (snap.data()?.count || 0) : 0;
             const next = current + 1;
-            tx.set(statsRef, { count: next, date: today }, { merge: true });
-            return next;
+            const now = admin.firestore.FieldValue.serverTimestamp();
+            tx.set(statsRef, { count: next, date, updatedAt: now }, { merge: true });
+            tx.set(logRef, {
+                date,
+                count: next,
+                sequence: next,
+                requestId,
+                userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300),
+                createdAt: now,
+            });
+            return { count: next, sequence: next, date, duplicate: false };
         });
-        await db.collection('visit_logs').add({
-            date: today,
-            sequence: count,
-            startedAt: admin.firestore.FieldValue.serverTimestamp(),
-        });
-        res.json({ count });
+        res.json(result);
     }
     catch (e) {
         console.error('trackVisit error', e);
