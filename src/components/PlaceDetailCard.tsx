@@ -15,8 +15,12 @@ export default function PlaceDetailCard({ place: r, onClose, mobileInline = fals
     setCopyToast(true)
     setTimeout(() => setCopyToast(false), 2000)
   }
-  const handleNavigate = () =>
-    window.open(`https://map.kakao.com/link/to/${encodeURIComponent(r.name)},${r.lat},${r.lng}`, '_blank')
+  const kakaoDirectionsUrl = `https://map.kakao.com/link/to/${encodeURIComponent(r.name)},${r.lat},${r.lng}`
+  const naverMapUrl = `https://map.naver.com/p/search/${encodeURIComponent((r.roadAddress || r.address || r.name).trim())}`
+
+  const openExternal = (url: string) => {
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
 
   const handleCall = () => { window.location.href = `tel:${r.phone}` }
 
@@ -126,15 +130,25 @@ export default function PlaceDetailCard({ place: r, onClose, mobileInline = fals
             <span className="text-xs">공유</span>
           </button>
         </div>
-        <button
-          onClick={handleNavigate}
-          className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors shadow-sm"
-        >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
-          </svg>
-          길찾기
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => openExternal(naverMapUrl)}
+            className="flex items-center gap-1.5 rounded-xl bg-green-500 px-3 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-green-600"
+          >
+            네이버
+          </button>
+          <button
+            type="button"
+            onClick={() => openExternal(kakaoDirectionsUrl)}
+            className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors shadow-sm"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+            </svg>
+            카카오
+          </button>
+        </div>
       </div>
     </div>
   )
