@@ -11,8 +11,8 @@ android {
         applicationId = "com.map63.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = (System.getenv("APK_VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("APK_VERSION_CODE") ?: "1"
+        versionCode = (System.getenv("APK_VERSION_CODE") ?: "2").toInt()
+        versionName = System.getenv("APK_VERSION_CODE") ?: "2"
     }
 
     signingConfigs {
