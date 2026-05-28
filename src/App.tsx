@@ -50,8 +50,18 @@ function PlacePin({ place, selected, onClick }: {
           e.stopPropagation()
           onClick()
         }}
-        className="cursor-pointer relative w-10 h-10 rounded-full flex items-center justify-center shadow-lg border-2 transition-all duration-150 hover:scale-110"
-        style={{
+        className={place.placeType === 'restaurant'
+          ? 'cursor-pointer transition-all duration-150'
+          : 'cursor-pointer relative w-10 h-10 rounded-full flex items-center justify-center shadow-lg border-2 transition-all duration-150 hover:scale-110'}
+        style={place.placeType === 'restaurant' ? {
+          pointerEvents: 'auto',
+          touchAction: 'pan-x pan-y',
+          transform: selected ? 'scale(1.35)' : undefined,
+          filter: selected
+            ? 'drop-shadow(0 4px 8px rgba(0,0,0,0.45))'
+            : 'drop-shadow(0 2px 3px rgba(0,0,0,0.25))',
+          zIndex: selected ? 50 : undefined,
+        } : {
           pointerEvents: 'auto',
           touchAction: 'pan-x pan-y',
           clipPath: 'circle(50%)',
@@ -61,7 +71,10 @@ function PlacePin({ place, selected, onClick }: {
           zIndex: selected ? 50 : undefined,
         }}
       >
-        <span className="text-xl" aria-hidden="true">{style.emoji}</span>
+        {place.placeType === 'restaurant'
+          ? <img src="/pin_normal.png" alt={place.name} className="w-14 h-14" draggable={false} />
+          : <span className="text-xl" aria-hidden="true">{style.emoji}</span>
+        }
       </div>
       <div
         className="pointer-events-none mt-0.5 px-1.5 py-0.5 rounded text-xs font-bold shadow whitespace-nowrap max-w-28 truncate transition-all"
@@ -146,8 +159,14 @@ function ClusterPopup({ cluster, onSelect, onClose }: { cluster: Cluster; onSele
 function LandmarkLabel() {
   return (
     <div className="pointer-events-none flex flex-col items-center">
-      <div className="text-3xl" style={{ filter: 'sepia(1) saturate(8) hue-rotate(5deg) brightness(1.2) drop-shadow(0 2px 4px rgba(0,0,0,0.5))' }}>🏢</div>
-      <div className="mt-0.5 whitespace-nowrap rounded-full border border-amber-300 bg-gray-950/90 px-3 py-1 text-sm font-black text-amber-200 shadow-lg ring-2 ring-white/90 backdrop-blur">
+      <img
+        src="/building63.png"
+        alt="63빌딩"
+        className="w-36 h-auto"
+        draggable={false}
+        style={{ filter: 'drop-shadow(0 3px 6px rgba(0,0,0,0.4))' }}
+      />
+      <div className="-mt-3 whitespace-nowrap rounded-full border border-amber-300 bg-gray-950/90 px-3 py-1 text-sm font-black text-amber-200 shadow-lg ring-2 ring-white/90 backdrop-blur">
         ✨ 63빌딩
       </div>
       <div className="mt-0.5 w-0.5 h-2 bg-amber-300/80" />

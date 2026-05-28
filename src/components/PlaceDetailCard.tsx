@@ -19,7 +19,13 @@ export default function PlaceDetailCard({ place: r, onClose, mobileInline = fals
   const naverMapUrl = `https://map.naver.com/p/search/${encodeURIComponent((r.roadAddress || r.address || r.name).trim())}`
 
   const openExternal = (url: string) => {
-    window.open(url, '_blank', 'noopener,noreferrer')
+    // window.open은 PWA 독립 실행 모드에서 새 WebView를 만들어 앱 스킴 리다이렉트를 처리 못함
+    // window.location.href는 OS가 직접 앱 스킴을 인터셉트해 네이버/카카오 앱으로 연결
+    if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+      window.location.href = url
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    }
   }
 
   const handleCall = () => { window.location.href = `tel:${r.phone}` }
