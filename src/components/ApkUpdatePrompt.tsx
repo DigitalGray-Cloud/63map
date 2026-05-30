@@ -2,12 +2,26 @@ import { useEffect, useState } from 'react'
 
 const APK_URL = 'https://github.com/DigitalGray-Cloud/63map/releases/download/apk-latest/app-release.apk'
 
+type Map63Window = Window & {
+  Map63App?: { openUpdate?: (url: string) => void }
+}
+
 export default function ApkUpdatePrompt() {
   const [show, setShow] = useState(false)
 
   const startUpdate = () => {
     setShow(false)
-    window.location.assign(APK_URL)
+    const appBridge = (window as Map63Window).Map63App
+    if (appBridge?.openUpdate) {
+      appBridge.openUpdate(APK_URL)
+      return
+    }
+    if (navigator.userAgent.includes('Map63App/')) {
+      window.location.href = APK_URL
+      return
+    }
+    const opened = window.open(APK_URL, '_blank', 'noopener,noreferrer')
+    if (!opened) window.location.href = APK_URL
   }
 
   useEffect(() => {

@@ -7,6 +7,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   updateDoc,
   type Timestamp,
@@ -16,28 +17,74 @@ import { db } from '../firebase'
 const MASTER_CODE = import.meta.env.VITE_MASTER_CODE ?? ''
 
 const NICKNAME_WORDS = [
+  '익명',
+  '지나가던 사람',
+  '나그네',
+  '행인',
+  '아무개',
+  '홍길동',
+  '김철수',
+  '김영희',
+  '사용자',
+  'Guest',
+  '무명',
+  '이름없음',
   '직박구리',
   '한화인',
   '자유인',
-  '새폴더',
-  '새폴더2',
   '점심탐험가',
   '63층손님',
   '여의도러',
-  '오렌지핀',
   '지도요정',
   '오늘뭐먹지',
   '익명의미식가',
-  '반짝이는폴더',
-  '무제문서',
-  '새로운메모',
   '퇴근희망자',
 ]
 
-function randomNickname() {
-  const word = NICKNAME_WORDS[Math.floor(Math.random() * NICKNAME_WORDS.length)]
-  const suffix = Math.floor(Math.random() * 90) + 10
-  return word + suffix
+
+function fallbackNickname() {
+  return NICKNAME_WORDS[Math.floor(Math.random() * NICKNAME_WORDS.length)]
+}
+
+function splitNickname(name: string) {
+  const trimmed = name.trim()
+  const matched = [...NICKNAME_WORDS]
+    .sort((a, b) => b.length - a.length)
+    .find(word => trimmed === word || trimmed.startsWith(word) && /^\d+$/.test(trimmed.slice(word.length)))
+  if (!matched) return { base: trimmed, suffix: 0, isCandidate: false }
+  const rest = trimmed.slice(matched.length)
+  return { base: matched, suffix: rest ? Number(rest) : 0, isCandidate: true }
+}
+
+function baseNickname(name: string) {
+  const { base, isCandidate } = splitNickname(name)
+  return isCandidate ? base : ''
+}
+
+function displayNickname(name: string) {
+  const { base, suffix, isCandidate } = splitNickname(name)
+  if (!isCandidate) return ''
+  if (suffix >= 10) return base
+  return name.trim()
+}
+
+async function nextNickname() {
+  const cursorRef = doc(db, 'app_state', 'opinionNicknameRotation')
+  try {
+    return await runTransaction(db, async transaction => {
+      const snap = await transaction.get(cursorRef)
+      const cursor = snap.exists() ? Number(snap.data().cursor ?? 0) : 0
+      const name = NICKNAME_WORDS[cursor % NICKNAME_WORDS.length]
+      transaction.set(cursorRef, {
+        cursor: cursor + 1,
+        candidates: NICKNAME_WORDS,
+        updatedAt: serverTimestamp(),
+      }, { merge: true })
+      return name
+    })
+  } catch {
+    return fallbackNickname()
+  }
 }
 
 async function sha256(text: string): Promise<string> {
@@ -98,7 +145,7 @@ type Props = {
 export default function OpinionBoard({ mobileInline = false }: Props) {
   const [open, setOpen] = useState(false)
   const [opinions, setOpinions] = useState<Opinion[]>([])
-  const [name, setName] = useState(() => randomNickname())
+  const [name, setName] = useState('')
   const [content, setContent] = useState('')
   const [password, setPassword] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -113,6 +160,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
   const [deletingCommentKey, setDeletingCommentKey] = useState<string | null>(null)
   const [deleteCommentPw, setDeleteCommentPw] = useState('')
   const [deleteCommentError, setDeleteCommentError] = useState(false)
+
 
   useEffect(() => {
     const q = query(collection(db, 'opinions'), orderBy('createdAt', 'desc'))
@@ -134,7 +182,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
             ...prev,
             [opinion.id]: {
               comments,
-              name: current?.name || randomNickname(),
+              name: current?.name || '',
               content: current?.content || '',
               password: current?.password || '',
               open: current?.open ?? false,
@@ -148,16 +196,51 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
 
   const opinionCountLabel = useMemo(() => `${opinions.length}개 의견`, [opinions.length])
 
-  const resetForm = () => {
-    setName(randomNickname())
+  const nextSequencedNickname = (baseName: string) => {
+    const base = baseNickname(baseName)
+    if (!base) return ''
+    let maxSuffix = 0
+    const collect = (savedName: string) => {
+      const { base: savedBase, suffix } = splitNickname(savedName)
+      if (savedBase !== base) return
+      // suffix === 0 means bare name saved (legacy), treat as 1
+      maxSuffix = Math.max(maxSuffix, suffix >= 10 ? 1 : suffix === 0 ? 1 : suffix)
+    }
+    opinions.forEach(opinion => collect(opinion.name))
+    Object.values(commentsByOpinion).forEach(state => {
+      state.comments.forEach(comment => collect(comment.name))
+    })
+    if (maxSuffix === 0) return base
+    return `${base}${maxSuffix + 1}`
+  }
+
+  useEffect(() => {
+    if (name.trim()) return
+    let canceled = false
+    nextNickname().then(next => {
+      if (!canceled) setName(baseNickname(next))
+    })
+    return () => { canceled = true }
+  }, [name])
+
+  useEffect(() => {
+    const { base, suffix, isCandidate } = splitNickname(name)
+    if (!name.trim()) return
+    if (!isCandidate) setName('')
+    else if (suffix || base !== name) setName(base)
+  }, [name])
+
+  const resetForm = async () => {
+    setName(baseNickname(await nextNickname()))
     setContent('')
     setPassword('')
   }
 
   const submitOpinion = async () => {
     const trimmedContent = content.trim()
-    const trimmedName = name.trim() || randomNickname()
-    if (!trimmedContent || password.length < 1) return
+    const selectedName = baseNickname(name.trim()) || baseNickname(await nextNickname())
+    const trimmedName = nextSequencedNickname(selectedName)
+    if (!trimmedContent || !trimmedName || password.length < 1) return
     const hashedPw = await sha256(password)
     await addDoc(collection(db, 'opinions'), {
       name: trimmedName,
@@ -169,7 +252,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
       isDeleted: false,
       editHistory: [],
     })
-    resetForm()
+    await resetForm()
   }
 
   const initDeleteOpinion = (opinionId: string) => {
@@ -225,7 +308,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
       ...prev,
       [opinionId]: {
         comments: prev[opinionId]?.comments ?? [],
-        name: prev[opinionId]?.name ?? randomNickname(),
+        name: prev[opinionId]?.name ?? '',
         content: prev[opinionId]?.content ?? '',
         password: prev[opinionId]?.password ?? '',
         open: prev[opinionId]?.open ?? false,
@@ -236,10 +319,12 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
 
   const submitComment = async (opinionId: string) => {
     const state = commentsByOpinion[opinionId]
-    if (!state?.content.trim() || state.password.length < 1) return
+    const selectedName = baseNickname(state?.name.trim() || '') || baseNickname(await nextNickname())
+    const commentName = nextSequencedNickname(selectedName)
+    if (!state?.content.trim() || !commentName || state.password.length < 1) return
     const hashedPw = await sha256(state.password)
     await addDoc(collection(db, 'opinions', opinionId, 'comments'), {
-      name: state.name.trim() || randomNickname(),
+      name: commentName,
       content: state.content.trim(),
       password: hashedPw,
       hashed: true,
@@ -249,7 +334,19 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
     updateCommentState(opinionId, {
       content: '',
       password: '',
-      name: randomNickname(),
+      name: baseNickname(await nextNickname()),
+    })
+  }
+
+  const toggleCommentInput = async (opinionId: string) => {
+    const state = commentsByOpinion[opinionId]
+    if (state?.open) {
+      updateCommentState(opinionId, { open: false })
+      return
+    }
+    updateCommentState(opinionId, {
+      open: true,
+      name: baseNickname(state?.name || '') || baseNickname(await nextNickname()),
     })
   }
 
@@ -293,7 +390,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
       )}
 
       {(open || mobileInline) && (
-        <section className={mobileInline ? "pointer-events-auto relative flex max-h-72 w-full flex-col overflow-hidden rounded-xl border border-teal-100 bg-white shadow-lg" : "pointer-events-auto relative flex max-h-[calc(100vh-9.5rem)] w-72 flex-col overflow-hidden rounded-2xl border border-teal-100 bg-white shadow-2xl"}>
+        <section className={mobileInline ? "pointer-events-auto relative flex max-h-[42dvh] w-full flex-col overflow-hidden rounded-xl border border-teal-100 bg-white shadow-lg" : "pointer-events-auto relative flex max-h-[calc(100vh-9.5rem)] w-96 flex-col overflow-hidden rounded-2xl border border-teal-100 bg-white shadow-2xl"}>
           <div className="border-b border-gray-100 px-2.5 py-1.5">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -306,7 +403,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
 
           <div className="space-y-1.5 overflow-y-auto overflow-x-hidden px-2.5 py-1.5">
             <div className="space-y-1 rounded-xl border border-gray-100 bg-gray-50 p-1.5">
-              <div className={mobileInline ? "grid grid-cols-[1fr_72px_40px] gap-1" : "grid grid-cols-[58px_52px_1fr_34px] gap-1"}>
+              <div className={mobileInline ? "grid grid-cols-[minmax(104px,1fr)_82px_60px] gap-1" : "grid grid-cols-[92px_78px_1fr_48px] gap-1"}>
                 <input
                   value={name}
                   onChange={e => setName(e.target.value)}
@@ -330,7 +427,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
                   type="button"
                   onClick={submitOpinion}
                   disabled={!content.trim() || password.length < 1}
-                  className="h-7 rounded-md bg-teal-600 text-[10px] font-bold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+                  className="h-7 min-w-[60px] whitespace-nowrap rounded-md bg-teal-600 px-2 text-[10px] font-bold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-gray-300"
                 >
                   저장
                 </button>
@@ -363,19 +460,19 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
                       </div>
                     ) : (
                       <>
-                        <div className="grid grid-cols-[14px_40px_1fr] items-start gap-1 text-[10px] leading-4 text-gray-700">
+                        <div className="grid grid-cols-[14px_88px_1fr] items-start gap-1 text-[10px] leading-4 text-gray-700 max-sm:grid-cols-[14px_76px_1fr]">
                           <span className="font-semibold text-gray-400">{index + 1}.</span>
-                          <span className="truncate font-bold text-gray-900">{opinion.name}</span>
+                          <span className="min-w-0 whitespace-normal break-words font-bold text-gray-900">{displayNickname(opinion.name)}</span>
                           <p className="min-w-0 whitespace-pre-wrap break-words text-gray-700">{opinion.content}</p>
                         </div>
-                        <div className="ml-[55px] mt-0.5 flex items-center gap-1 text-[8px] leading-3 text-gray-400">
+                        <div className="ml-[103px] max-sm:ml-[91px] mt-0.5 flex items-center gap-1 text-[8px] leading-3 text-gray-400">
                           <span>{formatTime(opinion.createdAt)}</span>
                           <button type="button" onClick={() => startEdit(opinion)} className="font-bold text-gray-500">수정</button>
                           <button type="button" onClick={() => initDeleteOpinion(opinion.id)} className="font-bold text-red-500">삭제</button>
                         </div>
 
                         {deletingOpinionId === opinion.id && (
-                          <div className="ml-[55px] mt-1 rounded-lg border border-red-100 bg-red-50 p-1.5">
+                          <div className="ml-[103px] max-sm:ml-[91px] mt-1 rounded-lg border border-red-100 bg-red-50 p-1.5">
                             <p className="mb-1 text-[10px] text-red-600">삭제 확인 — 비밀번호를 입력하세요</p>
                             <div className="flex items-center gap-1">
                               <input
@@ -405,14 +502,14 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
                           </div>
                         )}
 
-                        <div className="mt-0.5 space-y-0.5 pl-[61px]">
+                        <div className="mt-0.5 space-y-0.5 pl-[103px] max-sm:pl-[24px]">
                           {state?.comments.map(comment => {
                             const commentKey = `${opinion.id}__${comment.id}`
                             return (
                               <div key={comment.id}>
-                                <div className="grid grid-cols-[10px_40px_1fr_auto] items-start gap-1 text-[9px] leading-4 text-gray-500">
+                                <div className="grid grid-cols-[10px_76px_1fr_auto] items-start gap-1 text-[9px] leading-4 text-gray-500 max-sm:grid-cols-[10px_70px_1fr_auto]">
                                   <span aria-hidden="true" className="text-teal-600">↳</span>
-                                  <span className="truncate font-bold text-gray-700">{comment.name}</span>
+                                  <span className="min-w-0 whitespace-normal break-words font-bold text-gray-700">{displayNickname(comment.name)}</span>
                                   <p className="min-w-0 whitespace-pre-wrap break-words">{comment.content}</p>
                                   <button
                                     type="button"
@@ -457,18 +554,18 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
                         </div>
 
                         {state?.open && (
-                          <div className="mt-1 grid grid-cols-[42px_50px_1fr_34px] gap-1 pl-[16px]">
+                          <div className="mt-1 grid grid-cols-[76px_58px_1fr_56px] gap-1 pl-[16px] max-sm:grid-cols-[minmax(76px,1fr)_64px_60px] max-sm:pl-0">
                             <input value={state.name} onChange={e => updateCommentState(opinion.id, { name: e.target.value })} placeholder="이름" className="h-7 rounded border border-gray-200 px-1 text-[9px] outline-none focus:border-teal-500" />
                             <input value={state.password} onChange={e => updateCommentState(opinion.id, { password: e.target.value })} type="password" placeholder="비번" className="h-7 rounded border border-gray-200 px-1 text-[9px] outline-none focus:border-teal-500" />
-                            <input value={state.content} onChange={e => updateCommentState(opinion.id, { content: e.target.value })} placeholder="댓글" className="h-7 rounded border border-gray-200 px-1 text-[9px] outline-none focus:border-teal-500" />
-                            <button type="button" onClick={() => submitComment(opinion.id)} disabled={!state.content.trim() || state.password.length < 1} className="h-7 rounded bg-teal-600 text-[9px] font-bold text-white disabled:bg-gray-300">저장</button>
+                            <input value={state.content} onChange={e => updateCommentState(opinion.id, { content: e.target.value })} placeholder="댓글" className="h-7 rounded border border-gray-200 px-1 text-[9px] outline-none focus:border-teal-500 max-sm:col-span-2" />
+                            <button type="button" onClick={() => submitComment(opinion.id)} disabled={!state.content.trim() || state.password.length < 1} className="h-7 min-w-[56px] whitespace-nowrap rounded bg-teal-600 px-2 text-[9px] font-bold text-white disabled:bg-gray-300 max-sm:min-w-[60px]">저장</button>
                           </div>
                         )}
 
                         <button
                           type="button"
-                          onClick={() => updateCommentState(opinion.id, { open: !state?.open })}
-                          className="ml-[55px] mt-0.5 text-[9px] font-bold text-teal-600"
+                          onClick={() => { void toggleCommentInput(opinion.id) }}
+                          className="ml-[103px] max-sm:ml-[91px] mt-0.5 text-[9px] font-bold text-teal-600"
                         >
                           댓글 {state?.comments.length ?? 0}개
                         </button>

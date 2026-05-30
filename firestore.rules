@@ -20,6 +20,9 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
+    match /app_state/{id} {
+      allow read, write: if true;
+    }
     match /opinions/{opinionId} {
       allow read, create, update, delete: if true;
       match /comments/{commentId} {

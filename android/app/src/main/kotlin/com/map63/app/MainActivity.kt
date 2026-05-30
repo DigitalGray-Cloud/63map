@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -21,6 +22,7 @@ class MainActivity : AppCompatActivity() {
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
             settings.userAgentString = settings.userAgentString + " Map63App/${BuildConfig.VERSION_NAME}"
+            addJavascriptInterface(AppBridge(), "Map63App")
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     return openExternalIfNeeded(request.url)
@@ -34,6 +36,13 @@ class MainActivity : AppCompatActivity() {
             loadUrl("https://63map.com")
         }
         setContentView(webView)
+    }
+
+    inner class AppBridge {
+        @JavascriptInterface
+        fun openUpdate(url: String) {
+            runOnUiThread { openExternalIfNeeded(Uri.parse(url)) }
+        }
     }
 
     private fun openExternalIfNeeded(uri: Uri): Boolean {
