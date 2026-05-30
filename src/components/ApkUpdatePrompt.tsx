@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react'
 
-const APK_URL = 'https://github.com/DigitalGray-Cloud/63map/releases/download/apk-latest/app-release.apk'
+const APK_URL = 'https://github.com/DigitalGray-Cloud/63map/releases/download/apk-latest/63map.apk'
 
 export default function ApkUpdatePrompt() {
   const [show, setShow] = useState(false)
+
+  const startUpdate = () => {
+    setShow(false)
+    window.location.assign(APK_URL)
+  }
 
   useEffect(() => {
     const match = navigator.userAgent.match(/Map63App\/(\d+)/)
@@ -34,13 +39,13 @@ export default function ApkUpdatePrompt() {
         >
           나중에
         </button>
-        <a
-          href={APK_URL}
-          onClick={() => setShow(false)}
+        <button
+          type="button"
+          onClick={startUpdate}
           className="rounded-full bg-orange-500 px-4 py-1.5 text-xs font-black text-white hover:bg-orange-600 transition"
         >
           업데이트
-        </a>
+        </button>
       </div>
     </div>
   )

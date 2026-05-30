@@ -15,6 +15,31 @@ import { db } from '../firebase'
 
 const MASTER_CODE = import.meta.env.VITE_MASTER_CODE ?? ''
 
+const NICKNAME_WORDS = [
+  '직박구리',
+  '한화인',
+  '자유인',
+  '새폴더',
+  '새폴더2',
+  '점심탐험가',
+  '63층손님',
+  '여의도러',
+  '오렌지핀',
+  '지도요정',
+  '오늘뭐먹지',
+  '익명의미식가',
+  '반짝이는폴더',
+  '무제문서',
+  '새로운메모',
+  '퇴근희망자',
+]
+
+function randomNickname() {
+  const word = NICKNAME_WORDS[Math.floor(Math.random() * NICKNAME_WORDS.length)]
+  const suffix = Math.floor(Math.random() * 90) + 10
+  return word + suffix
+}
+
 async function sha256(text: string): Promise<string> {
   const buffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
   return Array.from(new Uint8Array(buffer)).map(b => b.toString(16).padStart(2, '0')).join('')
@@ -73,7 +98,7 @@ type Props = {
 export default function OpinionBoard({ mobileInline = false }: Props) {
   const [open, setOpen] = useState(false)
   const [opinions, setOpinions] = useState<Opinion[]>([])
-  const [name, setName] = useState('')
+  const [name, setName] = useState(() => randomNickname())
   const [content, setContent] = useState('')
   const [password, setPassword] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -96,9 +121,6 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
     })
   }, [])
 
-  useEffect(() => {
-    if (name === '') setName(`한화인${opinions.length + 1}`)
-  }, [name, opinions.length])
 
   useEffect(() => {
     const unsubs = opinions.map(opinion => {
@@ -112,7 +134,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
             ...prev,
             [opinion.id]: {
               comments,
-              name: current?.name || `한화인${comments.length + 1}`,
+              name: current?.name || randomNickname(),
               content: current?.content || '',
               password: current?.password || '',
               open: current?.open ?? false,
@@ -127,14 +149,14 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
   const opinionCountLabel = useMemo(() => `${opinions.length}개 의견`, [opinions.length])
 
   const resetForm = () => {
-    setName(`한화인${opinions.length + 2}`)
+    setName(randomNickname())
     setContent('')
     setPassword('')
   }
 
   const submitOpinion = async () => {
     const trimmedContent = content.trim()
-    const trimmedName = name.trim() || `한화인${opinions.length + 1}`
+    const trimmedName = name.trim() || randomNickname()
     if (!trimmedContent || password.length < 1) return
     const hashedPw = await sha256(password)
     await addDoc(collection(db, 'opinions'), {
@@ -203,7 +225,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
       ...prev,
       [opinionId]: {
         comments: prev[opinionId]?.comments ?? [],
-        name: prev[opinionId]?.name ?? '한화인1',
+        name: prev[opinionId]?.name ?? randomNickname(),
         content: prev[opinionId]?.content ?? '',
         password: prev[opinionId]?.password ?? '',
         open: prev[opinionId]?.open ?? false,
@@ -217,7 +239,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
     if (!state?.content.trim() || state.password.length < 1) return
     const hashedPw = await sha256(state.password)
     await addDoc(collection(db, 'opinions', opinionId, 'comments'), {
-      name: state.name.trim() || `한화인${state.comments.length + 1}`,
+      name: state.name.trim() || randomNickname(),
       content: state.content.trim(),
       password: hashedPw,
       hashed: true,
@@ -227,7 +249,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
     updateCommentState(opinionId, {
       content: '',
       password: '',
-      name: `한화인${state.comments.length + 2}`,
+      name: randomNickname(),
     })
   }
 
@@ -284,7 +306,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
 
           <div className="space-y-1.5 overflow-y-auto overflow-x-hidden px-2.5 py-1.5">
             <div className="space-y-1 rounded-xl border border-gray-100 bg-gray-50 p-1.5">
-              <div className="grid grid-cols-[44px_52px_1fr_34px] gap-1">
+              <div className={mobileInline ? "grid grid-cols-[1fr_72px_40px] gap-1" : "grid grid-cols-[58px_52px_1fr_34px] gap-1"}>
                 <input
                   value={name}
                   onChange={e => setName(e.target.value)}
@@ -302,7 +324,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
                   value={content}
                   onChange={e => setContent(e.target.value)}
                   placeholder="내용"
-                  className="h-7 rounded-md border border-gray-200 bg-white px-1.5 text-[10px] outline-none focus:border-teal-500"
+                  className={mobileInline ? "col-span-2 h-7 rounded-md border border-gray-200 bg-white px-1.5 text-[10px] outline-none focus:border-teal-500" : "h-7 rounded-md border border-gray-200 bg-white px-1.5 text-[10px] outline-none focus:border-teal-500"}
                 />
                 <button
                   type="button"

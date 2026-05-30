@@ -29,12 +29,12 @@ export default function CategoryBar({
     <div className="absolute top-0 left-0 right-0 z-20 pointer-events-none">
 
       {/* ── 주황 헤더 바 ── */}
-      <div className="pointer-events-auto bg-orange-500 px-4 py-2.5 grid grid-cols-3 items-center shadow-md max-sm:grid-cols-[1fr_auto_1fr] max-sm:px-3 max-sm:py-2">
-        <div />
+      <div className="pointer-events-auto grid grid-cols-3 items-center bg-orange-500 px-4 py-2.5 shadow-md max-sm:grid-cols-[auto_1fr_auto] max-sm:gap-2 max-sm:px-2.5 max-sm:py-2">
+        <div className="max-sm:hidden" />
 
         {/* 중앙: 파비콘 + 63맵 (클릭 시 새로고침) */}
         <div
-          className="flex items-center justify-center gap-2 cursor-pointer select-none max-sm:gap-1.5"
+          className="flex items-center justify-center gap-2 cursor-pointer select-none max-sm:order-2 max-sm:gap-1.5"
           onClick={() => window.location.reload()}
           title="홈으로"
         >
@@ -48,14 +48,14 @@ export default function CategoryBar({
         </div>
 
         {/* 오른쪽: TODAY 배지 + 매뉴얼 */}
-        <div className="flex min-w-0 items-center justify-end gap-2 max-sm:gap-1">
-          <span className="flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-xs font-black text-white ring-1 ring-white/30 max-sm:px-2 max-sm:text-[10px]">
-            TODAY {todayCount !== null && <span className="text-sm">{todayCount}</span>}
+        <div className="flex min-w-0 items-center justify-end gap-2 max-sm:contents">
+          <span className="flex min-w-[4.5rem] flex-shrink-0 items-center justify-center gap-1 rounded-full bg-white/20 px-3 py-1 text-xs font-black text-white ring-1 ring-white/30 max-sm:order-1 max-sm:min-w-[4.25rem] max-sm:px-2 max-sm:text-[10px]">
+            TODAY <span className="min-w-3 text-right text-sm max-sm:text-[11px]">{todayCount ?? 0}</span>
           </span>
           <button
             type="button"
             onClick={onHelpClick}
-            className="flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30 hover:bg-white/30 transition max-sm:hidden"
+            className="flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/30 transition hover:bg-white/30 max-sm:order-3 max-sm:px-2 max-sm:text-[10px]"
             aria-label="매뉴얼"
           >
             📖 매뉴얼

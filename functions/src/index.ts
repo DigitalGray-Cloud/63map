@@ -206,10 +206,41 @@ function todayInSeoul(): string {
 }
 
 function sanitizeRequestId(value: unknown): string {
-  if (typeof value !== 'string') return db.collection('visit_logs').doc().id
+  const fallback = 'visit_' + Date.now() + '_' + Math.random().toString(36).slice(2)
+  if (typeof value !== 'string') return fallback
   const trimmed = value.trim()
-  if (!trimmed || trimmed.length > 120) return db.collection('visit_logs').doc().id
+  if (!trimmed || trimmed.length > 120) return fallback
   return trimmed.replace(/[^a-zA-Z0-9_-]/g, '_')
+}
+
+async function trackVisitViaSupabase(params: { date: string; requestId: string; userAgent: string }) {
+  const baseUrl = String(process.env.SUPABASE_URL ?? '').replace(/\/$/, '')
+  const anonKey = String(process.env.SUPABASE_ANON_KEY ?? '')
+  if (!baseUrl || !anonKey) throw new Error('Supabase environment variables are not configured')
+
+  const response = await fetch(baseUrl + '/rest/v1/rpc/track_visit', {
+    method: 'POST',
+    headers: {
+      apikey: anonKey,
+      Authorization: 'Bearer ' + anonKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      p_date: params.date,
+      p_request_id: params.requestId,
+      p_user_agent: params.userAgent,
+    }),
+  })
+
+  if (!response.ok) {
+    const body = await response.text()
+    throw new Error('Supabase track_visit failed: ' + response.status + ' ' + body)
+  }
+
+  const rows = await response.json() as Array<{ count: number; date: string; sequence: number; duplicate: boolean }>
+  const result = rows[0]
+  if (!result) throw new Error('Supabase track_visit returned empty result')
+  return result
 }
 
 export const trackVisit = onRequest(
@@ -217,36 +248,10 @@ export const trackVisit = onRequest(
   async (req, res) => {
     if (req.method !== 'POST') { res.status(405).json({ error: 'POST only' }); return }
     try {
-      const date = todayInSeoul()
-      const requestId = sanitizeRequestId(req.body?.requestId)
-      const statsRef = db.collection('visit_stats').doc(date)
-      const logRef = db.collection('visit_logs').doc(requestId)
-
-      const result = await db.runTransaction(async tx => {
-        const existingLog = await tx.get(logRef)
-        if (existingLog.exists) {
-          const data = existingLog.data() ?? {}
-          const existingSequence = (data.sequence as number | undefined) ?? 0
-          const existingCount = (data.count as number | undefined) ?? existingSequence
-          return { count: existingCount, sequence: existingSequence, date, duplicate: true }
-        }
-
-        const snap = await tx.get(statsRef)
-        const current = snap.exists ? ((snap.data()?.count as number) || 0) : 0
-        const next = current + 1
-        const now = admin.firestore.FieldValue.serverTimestamp()
-
-        tx.set(statsRef, { count: next, date, updatedAt: now }, { merge: true })
-        tx.set(logRef, {
-          date,
-          count: next,
-          sequence: next,
-          requestId,
-          userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300),
-          createdAt: now,
-        })
-
-        return { count: next, sequence: next, date, duplicate: false }
+      const result = await trackVisitViaSupabase({
+        date: todayInSeoul(),
+        requestId: sanitizeRequestId(req.body?.requestId),
+        userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300),
       })
 
       res.json(result)

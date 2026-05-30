@@ -1,17 +1,7 @@
-import { useEffect, useState } from 'react'
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore'
-import { db } from '../firebase'
+import { useEffect, useRef, useState } from 'react'
 
-const TRACK_VISIT_URL = 'https://asia-northeast3-map63-database.cloudfunctions.net/trackVisit'
-const pageVisitId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-  ? crypto.randomUUID()
-  : String(Date.now()) + '-' + Math.random().toString(36).slice(2)
-
-type TrackVisitResponse = {
-  count: number
-  date: string
-  sequence: number
-}
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
 function todayInSeoul() {
   return new Intl.DateTimeFormat('en-CA', {
@@ -22,57 +12,63 @@ function todayInSeoul() {
   }).format(new Date())
 }
 
-async function trackVisitViaApi(signal: AbortSignal) {
-  const res = await fetch(TRACK_VISIT_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ requestId: pageVisitId }),
-    signal,
-  })
-  if (!res.ok) throw new Error('trackVisit failed: ' + res.status)
-  return res.json() as Promise<TrackVisitResponse>
+function createVisitId() {
+  const randomPart = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2)
+  return String(Date.now()) + '-' + randomPart
 }
 
-async function trackVisitViaFirestore() {
-  const date = todayInSeoul()
-  const statsRef = doc(db, 'visit_stats', date)
-  const logRef = doc(db, 'visit_logs', pageVisitId)
+type VisitResult = { count: number; date: string; sequence: number; duplicate?: boolean }
 
-  return runTransaction(db, async tx => {
-    const existingLog = await tx.get(logRef)
-    if (existingLog.exists()) {
-      const data = existingLog.data()
-      const sequence = (data.sequence as number | undefined) ?? 0
-      return { count: (data.count as number | undefined) ?? sequence, date, sequence }
-    }
+async function trackVisitViaSupabase(visitId: string): Promise<VisitResult> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new Error('Supabase environment variables are not configured')
+  }
 
-    const snap = await tx.get(statsRef)
-    const current = snap.exists() ? ((snap.data().count as number) || 0) : 0
-    const next = current + 1
-    tx.set(statsRef, { count: next, date, updatedAt: serverTimestamp() }, { merge: true })
-    tx.set(logRef, { count: next, date, sequence: next, createdAt: serverTimestamp() })
-    return { count: next, date, sequence: next }
+  const res = await fetch(SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/rpc/track_visit', {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      p_date: todayInSeoul(),
+      p_request_id: visitId,
+      p_user_agent: navigator.userAgent.slice(0, 300),
+    }),
   })
+
+  if (!res.ok) throw new Error('Supabase track_visit failed: ' + res.status + ' ' + await res.text())
+  const rows = await res.json() as VisitResult[]
+  const result = rows[0]
+  if (!result) throw new Error('Supabase track_visit returned empty result')
+  return result
 }
 
 export function useVisitLogger() {
   const [todayCount, setTodayCount] = useState<number | null>(null)
+  const visitIdRef = useRef(createVisitId())
+  const visitPromiseRef = useRef<Promise<VisitResult> | null>(null)
 
   useEffect(() => {
-    const controller = new AbortController()
+    let active = true
 
-    trackVisitViaApi(controller.signal)
-      .catch(error => {
-        if (error instanceof DOMException && error.name === 'AbortError') throw error
-        return trackVisitViaFirestore()
+    if (!visitPromiseRef.current) {
+      visitPromiseRef.current = trackVisitViaSupabase(visitIdRef.current)
+    }
+
+    visitPromiseRef.current
+      .then(data => {
+        if (active) setTodayCount(data.count)
       })
-      .then(data => setTodayCount(data.count))
       .catch(error => {
-        if (error instanceof DOMException && error.name === 'AbortError') return
         console.error(error)
+        if (active) setTodayCount(0)
       })
 
-    return () => controller.abort()
+    return () => { active = false }
   }, [])
 
   return { todayCount }

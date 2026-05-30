@@ -117,6 +117,24 @@ Preview build:
 npm run preview
 ```
 
+## Supabase TODAY Counter
+
+TODAY 방문 카운터는 Firebase Firestore 쿼터와 분리하기 위해 Supabase Postgres를 사용합니다.
+
+1. Supabase 프로젝트를 생성합니다.
+2. Supabase SQL Editor에서 `supabase-track-visit.sql` 내용을 실행합니다.
+3. Vite 환경변수에 Supabase 값을 설정합니다. Spark 플랜에서도 동작하도록 프론트에서 Supabase RPC를 직접 호출하고, SQL에서 RPC 실행 권한만 anon에 부여합니다.
+
+```bash
+VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+```
+
+- `VITE_SUPABASE_URL`: Supabase Project URL
+- `VITE_SUPABASE_ANON_KEY`: Supabase anon public key
+
+앱 접속 시 Supabase RPC `track_visit`를 호출해 오늘 카운트를 1 증가시킨 뒤 최신 값을 반환합니다.
+
 ## Firebase
 
 The Firebase project is configured as:
