@@ -3,7 +3,11 @@ package com.map63.app
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -42,6 +46,38 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun openUpdate(url: String) {
             runOnUiThread { openExternalIfNeeded(Uri.parse(url)) }
+        }
+
+        @JavascriptInterface
+        fun vibrate(pattern: String) {
+            val timings = pattern
+                .split(",")
+                .mapNotNull { it.trim().toLongOrNull() }
+                .filter { it >= 0L }
+                .take(16)
+                .toLongArray()
+            if (timings.isEmpty()) return
+            runOnUiThread { vibrateDevice(timings) }
+        }
+    }
+
+    private fun vibrateDevice(pattern: LongArray) {
+        try {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val manager = getSystemService(VibratorManager::class.java)
+                manager.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Vibrator::class.java)
+            }
+            if (!vibrator.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(pattern, -1)
+            }
+        } catch (_: Exception) {
         }
     }
 

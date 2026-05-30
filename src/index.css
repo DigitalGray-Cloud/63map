@@ -27,8 +27,9 @@ body {
 
 
 .menu-confetti {
-  position: absolute;
+  position: fixed;
   inset: 0;
+  z-index: 120;
   pointer-events: none;
   overflow: hidden;
 }
@@ -36,13 +37,13 @@ body {
 .menu-confetti span {
   position: absolute;
   left: 50%;
-  top: 48%;
-  width: 7px;
-  height: 12px;
+  top: 46%;
+  width: 9px;
+  height: 16px;
   border-radius: 2px;
   background: #f97316;
   opacity: 0;
-  animation: menu-confetti-pop 900ms ease-out forwards;
+  animation: menu-confetti-pop 1250ms cubic-bezier(.16,.9,.24,1) forwards;
 }
 
 .menu-confetti span:nth-child(3n) { background: #22c55e; }
@@ -68,6 +69,22 @@ body {
 .menu-confetti span:nth-child(17) { --x: 132px; --y: -34px; animation-delay: 30ms; }
 .menu-confetti span:nth-child(18) { --x: 0; --y: -138px; animation-delay: 15ms; }
 
+
+.menu-confetti span:nth-child(19) { --x: -168px; --y: -96px; animation-delay: 12ms; }
+.menu-confetti span:nth-child(20) { --x: -138px; --y: -152px; animation-delay: 34ms; }
+.menu-confetti span:nth-child(21) { --x: -98px; --y: -178px; animation-delay: 6ms; }
+.menu-confetti span:nth-child(22) { --x: -42px; --y: -188px; animation-delay: 42ms; }
+.menu-confetti span:nth-child(23) { --x: 42px; --y: -182px; animation-delay: 18ms; }
+.menu-confetti span:nth-child(24) { --x: 98px; --y: -164px; animation-delay: 38ms; }
+.menu-confetti span:nth-child(25) { --x: 148px; --y: -126px; animation-delay: 8ms; }
+.menu-confetti span:nth-child(26) { --x: 178px; --y: -72px; animation-delay: 30ms; }
+.menu-confetti span:nth-child(27) { --x: -176px; --y: 44px; animation-delay: 24ms; }
+.menu-confetti span:nth-child(28) { --x: -122px; --y: 88px; animation-delay: 46ms; }
+.menu-confetti span:nth-child(29) { --x: -48px; --y: 108px; animation-delay: 16ms; }
+.menu-confetti span:nth-child(30) { --x: 42px; --y: 104px; animation-delay: 40ms; }
+.menu-confetti span:nth-child(31) { --x: 118px; --y: 72px; animation-delay: 22ms; }
+.menu-confetti span:nth-child(32) { --x: 172px; --y: 28px; animation-delay: 52ms; }
+
 @keyframes fade-up-in {
   from { opacity: 0; transform: translateY(12px); }
   to   { opacity: 1; transform: translateY(0); }
@@ -91,11 +108,12 @@ body {
 @keyframes menu-confetti-pop {
   0% {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.4) rotate(0deg);
+    transform: translate(-50%, -50%) scale(0.2) rotate(0deg);
   }
-  14% { opacity: 1; }
+  10% { opacity: 1; }
+  55% { opacity: 1; }
   100% {
     opacity: 0;
-    transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(1) rotate(260deg);
+    transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(1.25) rotate(420deg);
   }
 }

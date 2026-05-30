@@ -40,9 +40,23 @@ function pickRandom<T>(items: T[]): T {
   return items[Math.floor(Math.random() * items.length)]
 }
 
+type Map63Window = Window & {
+  Map63App?: { vibrate?: (pattern: string) => void }
+}
+
+function normalizeVibration(pattern: VibratePattern) {
+  return Array.isArray(pattern) ? pattern : [pattern]
+}
+
 function vibrate(pattern: VibratePattern) {
-  if (typeof navigator === 'undefined') return
-  navigator.vibrate?.(pattern)
+  const timings = normalizeVibration(pattern).filter(value => Number.isFinite(value) && value >= 0)
+  if (timings.length === 0) return
+  const appBridge = (window as Map63Window).Map63App
+  if (appBridge?.vibrate) {
+    appBridge.vibrate(timings.join(','))
+    return
+  }
+  navigator.vibrate?.(timings)
 }
 
 export default function TodayMenuRecommender({ restaurants, loading, onPick, mobileInline = false, onShowDetail }: Props) {
@@ -131,7 +145,7 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick, mob
         <section className={mobileInline ? "pointer-events-auto relative w-full overflow-hidden rounded-xl border border-orange-100 bg-white shadow-lg" : "pointer-events-auto relative w-72 overflow-hidden rounded-2xl border border-orange-100 bg-white shadow-2xl mt-16"}>
           {celebrating && (
             <div className="menu-confetti" aria-hidden="true">
-              {Array.from({ length: 18 }, (_, i) => <span key={i} />)}
+              {Array.from({ length: 32 }, (_, i) => <span key={i} />)}
             </div>
           )}
 
