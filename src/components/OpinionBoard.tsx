@@ -7,7 +7,6 @@ import {
   onSnapshot,
   orderBy,
   query,
-  runTransaction,
   serverTimestamp,
   updateDoc,
   type Timestamp,
@@ -68,24 +67,6 @@ function displayNickname(name: string) {
   return name.trim()
 }
 
-async function nextNickname() {
-  const cursorRef = doc(db, 'app_state', 'opinionNicknameRotation')
-  try {
-    return await runTransaction(db, async transaction => {
-      const snap = await transaction.get(cursorRef)
-      const cursor = snap.exists() ? Number(snap.data().cursor ?? 0) : 0
-      const name = NICKNAME_WORDS[cursor % NICKNAME_WORDS.length]
-      transaction.set(cursorRef, {
-        cursor: cursor + 1,
-        candidates: NICKNAME_WORDS,
-        updatedAt: serverTimestamp(),
-      }, { merge: true })
-      return name
-    })
-  } catch {
-    return fallbackNickname()
-  }
-}
 
 async function sha256(text: string): Promise<string> {
   const buffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
@@ -145,7 +126,7 @@ type Props = {
 export default function OpinionBoard({ mobileInline = false }: Props) {
   const [open, setOpen] = useState(false)
   const [opinions, setOpinions] = useState<Opinion[]>([])
-  const [name, setName] = useState('')
+  const [name, setName] = useState(() => fallbackNickname())
   const [content, setContent] = useState('')
   const [password, setPassword] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -214,14 +195,6 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
     return `${base}${maxSuffix + 1}`
   }
 
-  useEffect(() => {
-    if (name.trim()) return
-    let canceled = false
-    nextNickname().then(next => {
-      if (!canceled) setName(baseNickname(next))
-    })
-    return () => { canceled = true }
-  }, [name])
 
   useEffect(() => {
     const { base, suffix, isCandidate } = splitNickname(name)
@@ -230,15 +203,15 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
     else if (suffix || base !== name) setName(base)
   }, [name])
 
-  const resetForm = async () => {
-    setName(baseNickname(await nextNickname()))
+  const resetForm = () => {
+    setName(fallbackNickname())
     setContent('')
     setPassword('')
   }
 
   const submitOpinion = async () => {
     const trimmedContent = content.trim()
-    const selectedName = baseNickname(name.trim()) || baseNickname(await nextNickname())
+    const selectedName = baseNickname(name.trim()) || fallbackNickname()
     const trimmedName = nextSequencedNickname(selectedName)
     if (!trimmedContent || !trimmedName || password.length < 1) return
     const hashedPw = await sha256(password)
@@ -252,7 +225,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
       isDeleted: false,
       editHistory: [],
     })
-    await resetForm()
+    resetForm()
   }
 
   const initDeleteOpinion = (opinionId: string) => {
@@ -319,7 +292,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
 
   const submitComment = async (opinionId: string) => {
     const state = commentsByOpinion[opinionId]
-    const selectedName = baseNickname(state?.name.trim() || '') || baseNickname(await nextNickname())
+    const selectedName = baseNickname(state?.name.trim() || '') || fallbackNickname()
     const commentName = nextSequencedNickname(selectedName)
     if (!state?.content.trim() || !commentName || state.password.length < 1) return
     const hashedPw = await sha256(state.password)
@@ -334,7 +307,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
     updateCommentState(opinionId, {
       content: '',
       password: '',
-      name: baseNickname(await nextNickname()),
+      name: fallbackNickname(),
     })
   }
 
@@ -346,7 +319,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
     }
     updateCommentState(opinionId, {
       open: true,
-      name: baseNickname(state?.name || '') || baseNickname(await nextNickname()),
+      name: baseNickname(state?.name || '') || fallbackNickname(),
     })
   }
 
