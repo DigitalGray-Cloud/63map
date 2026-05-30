@@ -271,7 +271,6 @@ export default function App() {
       mapInstance.panTo(new kakao.maps.LatLng(lat, restaurant.lng))
     }
     if (isMobile) {
-      navigator.vibrate?.([100, 50, 100])
       setTimeout(() => setMobileDetailOpen(true), 1500)
     }
   }

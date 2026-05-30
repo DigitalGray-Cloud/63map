@@ -40,6 +40,11 @@ function pickRandom<T>(items: T[]): T {
   return items[Math.floor(Math.random() * items.length)]
 }
 
+function vibrate(pattern: VibratePattern) {
+  if (typeof navigator === 'undefined') return
+  navigator.vibrate?.(pattern)
+}
+
 export default function TodayMenuRecommender({ restaurants, loading, onPick, mobileInline = false, onShowDetail }: Props) {
   const [open, setOpen] = useState(false)
   const [preference, setPreference] = useState<Preference>('전체')
@@ -87,6 +92,7 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick, mob
     intervalRef.current = window.setInterval(() => {
       const next = pickRandom(candidates)
       setRollingName(next.name)
+      vibrate(spins % 2 === 0 ? 18 : [12, 18, 12])
       spins += 1
 
       if (spins >= maxSpins) {
@@ -96,6 +102,7 @@ export default function TodayMenuRecommender({ restaurants, loading, onPick, mob
         setPicked(finalPick)
         setRolling(false)
         setCelebrating(true)
+        vibrate([220, 80, 360])
         onPick(finalPick)
         timeoutRef.current = window.setTimeout(() => setCelebrating(false), 1400)
       }
