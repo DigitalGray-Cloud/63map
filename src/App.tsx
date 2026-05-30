@@ -72,7 +72,7 @@ function PlacePin({ place, selected, onClick }: {
         }}
       >
         {place.placeType === 'restaurant'
-          ? <img src="/pin_normal.png" alt={place.name} className="w-14 h-14" draggable={false} />
+          ? <span className="block h-14 w-14 overflow-visible"><img src="/pin_normal.png" alt={place.name} className="block h-full w-full object-contain" draggable={false} /></span>
           : <span className="text-xl" aria-hidden="true">{style.emoji}</span>
         }
       </div>
