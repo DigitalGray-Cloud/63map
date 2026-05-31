@@ -194,6 +194,7 @@ export default function App() {
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 640)
   const mapCenter = isMobile ? MOBILE_CENTER : CENTER
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
+  const [mobilePanelTab, setMobilePanelTab] = useState<'recommend' | 'ranking' | 'opinion'>('recommend')
   const [openClusterId, setOpenClusterId] = useState<string | null>(null)
   const [isCluster, setIsCluster] = useState(false)
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
@@ -496,6 +497,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => {
+            setMobilePanelTab('recommend')
             setMobilePanelOpen(true)
             if (mapInstance) mapInstance.panTo(new kakao.maps.LatLng(MOBILE_PANEL_CENTER.lat, MOBILE_PANEL_CENTER.lng))
           }}
@@ -524,19 +526,43 @@ export default function App() {
               </svg>
             </button>
           </div>
-          <TodayMenuRecommender
-            restaurants={restaurants}
-            loading={dbLoading}
-            onPick={handleRecommendationPick}
-            onShowDetail={(restaurant) => { setSelectedPlace(restaurant); setMobileDetailOpen(true) }}
-            mobileInline
-          />
-          <MainRankingWidgets
-            restaurants={restaurants}
-            onSelect={handleRestaurantRankSelect}
-            mobileInline
-          />
-          <OpinionBoard mobileInline />
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-gray-100 p-1">
+            {[
+              ['recommend', '추천'],
+              ['ranking', '랭킹'],
+              ['opinion', '의견'],
+            ].map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setMobilePanelTab(key as typeof mobilePanelTab)}
+                className={[
+                  'h-8 rounded-lg text-xs font-black transition',
+                  mobilePanelTab === key ? 'bg-white text-gray-950 shadow-sm' : 'text-gray-500',
+                ].join(' ')}
+                aria-pressed={mobilePanelTab === key}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {mobilePanelTab === 'recommend' && (
+            <TodayMenuRecommender
+              restaurants={restaurants}
+              loading={dbLoading}
+              onPick={handleRecommendationPick}
+              onShowDetail={(restaurant) => { setSelectedPlace(restaurant); setMobileDetailOpen(true) }}
+              mobileInline
+            />
+          )}
+          {mobilePanelTab === 'ranking' && (
+            <MainRankingWidgets
+              restaurants={restaurants}
+              onSelect={handleRestaurantRankSelect}
+              mobileInline
+            />
+          )}
+          {mobilePanelTab === 'opinion' && <OpinionBoard mobileInline />}
         </div>
       )}
 
