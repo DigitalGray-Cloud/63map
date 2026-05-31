@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app'
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore'
+import { getFunctions } from 'firebase/functions'
 
 const app = initializeApp({
   apiKey: 'AIzaSyCyKcdtIUye7mNtVjnstDC483ELZ1TuBuU',
@@ -13,3 +14,5 @@ const app = initializeApp({
 export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 })
+
+export const functions = getFunctions(app, 'asia-northeast3')

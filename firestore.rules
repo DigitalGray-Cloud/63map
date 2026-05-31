@@ -9,6 +9,28 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
+    match /restaurant_stats/{id} {
+      allow read: if true;
+      allow create, update: if true;
+      allow delete: if false;
+    }
+    match /restaurant_actions/{id} {
+      allow read: if false;
+      allow create: if true;
+      allow update, delete: if false;
+    }
+    match /restaurant_opinions/{restaurantId} {
+      allow read: if true;
+      allow write: if false;
+      match /items/{itemId} {
+        allow read, create: if true;
+        allow update, delete: if false;
+        match /replies/{replyId} {
+          allow read, create: if true;
+          allow update, delete: if false;
+        }
+      }
+    }
     match /visit_stats/{date} {
       allow read, write: if true;
     }

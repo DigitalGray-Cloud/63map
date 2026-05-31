@@ -9,6 +9,9 @@ import HelpModal from './components/HelpModal'
 import NoticeTicker from './components/NoticeTicker'
 import InstallPrompt from './components/InstallPrompt'
 import ApkUpdatePrompt from './components/ApkUpdatePrompt'
+import MainRankingWidgets from './components/MainRankingWidgets'
+import AdminStatsPage from './components/AdminStatsPage'
+import RankingPage from './components/RankingPage'
 import { useVisitLogger } from './hooks/useVisitLogger'
 import { usePlaces } from './hooks/usePlaces'
 import type { Place, Restaurant } from './hooks/usePlaces'
@@ -175,6 +178,7 @@ function LandmarkLabel() {
 }
 
 export default function App() {
+  const [pathname, setPathname] = useState(window.location.pathname)
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [isSkyview, setIsSkyview] = useState(false)
@@ -198,11 +202,22 @@ export default function App() {
   const { places, loading: dbLoading } = usePlaces()
 
   useEffect(() => {
+    const syncPath = () => setPathname(window.location.pathname)
+    window.addEventListener('popstate', syncPath)
+    window.addEventListener('map63:navigate', syncPath)
+    return () => {
+      window.removeEventListener('popstate', syncPath)
+      window.removeEventListener('map63:navigate', syncPath)
+    }
+  }, [])
+
+  useEffect(() => {
     const syncMobile = () => setIsMobile(window.innerWidth <= 640)
     syncMobile()
     window.addEventListener('resize', syncMobile)
     return () => window.removeEventListener('resize', syncMobile)
   }, [])
+
 
   useEffect(() => {
     if (!mapInstance || kakaoReady !== 'ready') return
@@ -261,15 +276,46 @@ export default function App() {
     setIsSkyview(next)
   }
 
-  const handleRecommendationPick = (restaurant: Restaurant) => {
+  const openRestaurantFromRoute = (restaurant: Restaurant) => {
+    window.history.pushState(null, '', '/')
+    window.dispatchEvent(new Event('map63:navigate'))
+    setSearchQuery('')
+    setSelectedPlace(restaurant)
+    setMobileDetailOpen(true)
+  }
+
+  if (pathname === '/ranking') {
+    return <RankingPage restaurants={restaurants} loading={dbLoading} onSelect={openRestaurantFromRoute} />
+  }
+
+  if (pathname === '/admin/stats') {
+    return <AdminStatsPage restaurants={restaurants} loading={dbLoading} />
+  }
+
+  const focusRestaurant = (restaurant: Restaurant) => {
     setSearchQuery('')
     setSearchResultIndex(0)
     setLastSearchQuery('')
     setSelectedPlace(restaurant)
-    if (mapInstance) {
-      const lat = isMobile ? restaurant.lat - 0.001 : restaurant.lat
-      mapInstance.panTo(new kakao.maps.LatLng(lat, restaurant.lng))
+    setOpenClusterId(null)
+    if (mapInstance && window.kakao?.maps) {
+      try {
+        const lat = isMobile ? restaurant.lat - 0.001 : restaurant.lat
+        mapInstance.panTo(new kakao.maps.LatLng(lat, restaurant.lng))
+      } catch (e) {
+        console.warn('restaurant focus failed', e)
+      }
     }
+  }
+
+  const handleRestaurantRankSelect = (restaurant: Restaurant) => {
+    focusRestaurant(restaurant)
+    setMobileDetailOpen(true)
+    setMobilePanelOpen(false)
+  }
+
+  const handleRecommendationPick = (restaurant: Restaurant) => {
+    focusRestaurant(restaurant)
     if (isMobile) {
       setTimeout(() => setMobileDetailOpen(true), 1500)
     }
@@ -364,7 +410,7 @@ export default function App() {
                       <CustomOverlayMap position={{ lat: cluster.lat, lng: cluster.lng }}
                         zIndex={200} xAnchor={0.5} yAnchor={1}>
                         <ClusterPopup cluster={cluster}
-                          onSelect={place => { setSelectedPlace(place); setOpenClusterId(null); setMobileDetailOpen(true); mapInstance?.panTo(new kakao.maps.LatLng(place.lat, place.lng)) }}
+                          onSelect={place => { setSelectedPlace(place); setMobileDetailOpen(true); setOpenClusterId(null); mapInstance?.panTo(new kakao.maps.LatLng(place.lat, place.lng)) }}
                           onClose={() => setOpenClusterId(null)} />
                       </CustomOverlayMap>
                     )}
@@ -408,6 +454,11 @@ export default function App() {
             restaurants={restaurants}
             loading={dbLoading}
             onPick={handleRecommendationPick}
+          />
+
+          <MainRankingWidgets
+            restaurants={restaurants}
+            onSelect={handleRestaurantRankSelect}
           />
 
           <OpinionBoard />
@@ -478,6 +529,11 @@ export default function App() {
             loading={dbLoading}
             onPick={handleRecommendationPick}
             onShowDetail={(restaurant) => { setSelectedPlace(restaurant); setMobileDetailOpen(true) }}
+            mobileInline
+          />
+          <MainRankingWidgets
+            restaurants={restaurants}
+            onSelect={handleRestaurantRankSelect}
             mobileInline
           />
           <OpinionBoard mobileInline />

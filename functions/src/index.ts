@@ -4,6 +4,7 @@ import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https'
 import { defineSecret } from 'firebase-functions/params'
 import * as bcrypt from 'bcryptjs'
 import axios from 'axios'
+import { createHash } from 'crypto'
 
 admin.initializeApp()
 const db = admin.firestore()
@@ -193,6 +194,217 @@ async function syncAllPlaces(): Promise<number> {
 
   return all.length
 }
+
+
+// -- Restaurant Ranking -------------------------------------------------------
+
+type RestaurantActionType = 'WANT' | 'VISITED'
+
+type RestaurantStatsData = {
+  restaurant_id: string
+  want_count: number
+  visited_count: number
+  weekly_rank: number | null
+  weekly_rank_change: number
+  created_at?: admin.firestore.FieldValue | admin.firestore.Timestamp
+  updated_at?: admin.firestore.FieldValue | admin.firestore.Timestamp
+}
+
+const actionHashSalt = defineSecret('ACTION_HASH_SALT')
+const rankingCallOpts = () => ({ region: 'asia-northeast3' as const, secrets: [actionHashSalt] })
+
+function dayKeyInSeoul(date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date)
+}
+
+function userHashFromRequest(req: { rawRequest?: { ip?: string; headers?: Record<string, unknown> } }): string {
+  const raw = req.rawRequest
+  const forwarded = String(raw?.headers?.['x-forwarded-for'] ?? '').split(',')[0].trim()
+  const ip = forwarded || String(raw?.ip ?? '')
+  const userAgent = String(raw?.headers?.['user-agent'] ?? '').slice(0, 500)
+  const salt = actionHashSalt.value() || process.env.ACTION_HASH_SALT || 'map63-local-action-salt'
+  return createHash('sha256').update(ip + '|' + userAgent + '|' + salt).digest('hex')
+}
+
+function assertActionType(value: unknown): RestaurantActionType {
+  if (value === 'WANT' || value === 'VISITED') return value
+  throw new HttpsError('invalid-argument', 'action_type must be WANT or VISITED')
+}
+
+async function assertRestaurantExists(restaurantId: string) {
+  if (!restaurantId || restaurantId.length > 160) throw new HttpsError('invalid-argument', 'restaurantId is required')
+  const place = await db.collection('places').doc(restaurantId).get()
+  if (place.exists && place.data()?.placeType === 'restaurant') return
+  const legacy = await db.collection('restaurants').doc(restaurantId).get()
+  if (legacy.exists) return
+  throw new HttpsError('not-found', 'restaurant not found')
+}
+
+function normalizeStatsData(restaurantId: string, data?: FirebaseFirestore.DocumentData): RestaurantStatsData {
+  return {
+    restaurant_id: String(data?.restaurant_id ?? restaurantId),
+    want_count: Number(data?.want_count ?? 0),
+    visited_count: Number(data?.visited_count ?? 0),
+    weekly_rank: data?.weekly_rank == null ? null : Number(data.weekly_rank),
+    weekly_rank_change: Number(data?.weekly_rank_change ?? 0),
+    created_at: data?.created_at,
+    updated_at: data?.updated_at,
+  }
+}
+
+async function recordRestaurantAction(params: { restaurantId: string; actionType: RestaurantActionType; userHash: string }) {
+  await assertRestaurantExists(params.restaurantId)
+  const today = dayKeyInSeoul()
+  const actionId = [params.restaurantId, params.actionType, params.userHash, today].join('_')
+  const actionRef = db.collection('restaurant_actions').doc(actionId)
+  const statsRef = db.collection('restaurant_stats').doc(params.restaurantId)
+
+  return db.runTransaction(async tx => {
+    const existingAction = await tx.get(actionRef)
+    const existingStats = await tx.get(statsRef)
+    const current = normalizeStatsData(params.restaurantId, existingStats.data())
+
+    if (existingAction.exists) {
+      return { duplicate: true, stats: current }
+    }
+
+    const now = admin.firestore.FieldValue.serverTimestamp()
+    tx.create(actionRef, {
+      restaurant_id: params.restaurantId,
+      user_hash: params.userHash,
+      action_type: params.actionType,
+      action_day: today,
+      created_at: now,
+    })
+
+    const next = {
+      restaurant_id: params.restaurantId,
+      want_count: current.want_count + (params.actionType === 'WANT' ? 1 : 0),
+      visited_count: current.visited_count + (params.actionType === 'VISITED' ? 1 : 0),
+      weekly_rank: current.weekly_rank,
+      weekly_rank_change: current.weekly_rank_change,
+      created_at: existingStats.exists ? current.created_at : now,
+      updated_at: now,
+    }
+    tx.set(statsRef, next, { merge: true })
+    return { duplicate: false, stats: next }
+  })
+}
+
+export const restaurantAction = onCall(rankingCallOpts(), async (req) => {
+  const data = req.data as { restaurantId?: string; restaurant_id?: string; actionType?: string; action_type?: string }
+  const restaurantId = String(data.restaurantId || data.restaurant_id || '').trim()
+  const actionType = assertActionType(data.actionType || data.action_type)
+  const userHash = userHashFromRequest(req)
+  return recordRestaurantAction({ restaurantId, actionType, userHash })
+})
+
+export const restaurantActionApi = onRequest(
+  { region: 'asia-northeast3', cors: true, secrets: [actionHashSalt] },
+  async (req, res) => {
+    if (req.method !== 'POST') { res.status(405).json({ error: 'POST only' }); return }
+    try {
+      const restaurantId = String(req.body?.restaurantId || req.body?.restaurant_id || '').trim()
+      const actionType = assertActionType(req.body?.actionType || req.body?.action_type)
+      const raw = { rawRequest: { ip: req.ip, headers: req.headers as Record<string, unknown> } }
+      const userHash = userHashFromRequest(raw)
+      res.json(await recordRestaurantAction({ restaurantId, actionType, userHash }))
+    } catch (e) {
+      console.error('restaurantActionApi error', e)
+      res.status(e instanceof HttpsError ? 400 : 500).json({ error: String(e) })
+    }
+  },
+)
+
+async function getRestaurantIds(): Promise<string[]> {
+  const places = await db.collection('places').where('placeType', '==', 'restaurant').get()
+  if (!places.empty) return places.docs.map(doc => doc.id)
+  const restaurants = await db.collection('restaurants').get()
+  return restaurants.docs.map(doc => doc.id)
+}
+
+function daysAgoInSeoul(days: number) {
+  const date = new Date()
+  date.setUTCDate(date.getUTCDate() - days)
+  return dayKeyInSeoul(date)
+}
+
+async function refreshRestaurantRankings() {
+  const restaurantIds = await getRestaurantIds()
+  const statsSnap = await db.collection('restaurant_stats').get()
+  const previousRank = new Map<string, number>()
+  const stats = new Map<string, RestaurantStatsData>()
+  statsSnap.docs.forEach(doc => {
+    const data = normalizeStatsData(doc.id, doc.data())
+    stats.set(doc.id, data)
+    if (data.weekly_rank) previousRank.set(doc.id, data.weekly_rank)
+  })
+
+  const sinceDay = daysAgoInSeoul(6)
+  const recentActions = await db.collection('restaurant_actions').where('action_day', '>=', sinceDay).get()
+  const weekly = new Map<string, { want: number; visited: number }>()
+  recentActions.docs.forEach(doc => {
+    const data = doc.data()
+    const restaurantId = String(data.restaurant_id || '')
+    if (!restaurantId) return
+    const row = weekly.get(restaurantId) || { want: 0, visited: 0 }
+    if (data.action_type === 'WANT') row.want += 1
+    if (data.action_type === 'VISITED') row.visited += 1
+    weekly.set(restaurantId, row)
+  })
+
+  const ranked = restaurantIds
+    .map(id => {
+      const row = weekly.get(id) || { want: 0, visited: 0 }
+      return { id, score: row.want + row.visited * 3, visited: row.visited, want: row.want }
+    })
+    .sort((a, b) => b.score - a.score || b.visited - a.visited || b.want - a.want || a.id.localeCompare(b.id))
+
+  const now = admin.firestore.FieldValue.serverTimestamp()
+  for (let i = 0; i < ranked.length; i += 450) {
+    const batch = db.batch()
+    ranked.slice(i, i + 450).forEach((item, localIndex) => {
+      const rank = i + localIndex + 1
+      const oldRank = previousRank.get(item.id)
+      const current = stats.get(item.id)
+      batch.set(db.collection('restaurant_stats').doc(item.id), {
+        restaurant_id: item.id,
+        want_count: current?.want_count ?? 0,
+        visited_count: current?.visited_count ?? 0,
+        weekly_rank: rank,
+        weekly_rank_change: oldRank ? oldRank - rank : 0,
+        created_at: current?.created_at ?? now,
+        updated_at: now,
+      }, { merge: true })
+    })
+    await batch.commit()
+  }
+  return ranked.length
+}
+
+export const scheduledRestaurantRanking = onSchedule(
+  { schedule: '0 18 * * *', timeZone: 'UTC', region: 'asia-northeast3' },
+  async () => { await refreshRestaurantRankings() },
+)
+
+export const manualRestaurantRanking = onRequest(
+  { region: 'asia-northeast3', cors: true },
+  async (req, res) => {
+    if (req.method !== 'POST') { res.status(405).send('Method Not Allowed'); return }
+    try {
+      const count = await refreshRestaurantRankings()
+      res.json({ success: true, count })
+    } catch (e) {
+      console.error('manualRestaurantRanking error', e)
+      res.status(500).json({ success: false, error: String(e) })
+    }
+  },
+)
 
 // ── Visit Counter API ────────────────────────────────────────────────────────
 
