@@ -62,7 +62,7 @@ async function fetchRestaurants(lat, lng, radius = 500) {
   return results
 }
 
-async async function fetchPhoto(placeId) {
+async function fetchPhoto(placeId) {
   try {
     const res = await fetch(`https://place.map.kakao.com/${placeId}`, {
       headers: {
