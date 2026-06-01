@@ -62,7 +62,7 @@ function baseNickname(name: string) {
 
 function displayNickname(name: string) {
   const { base, suffix, isCandidate } = splitNickname(name)
-  if (!isCandidate) return ''
+  if (!isCandidate) return name.trim()
   if (suffix >= 10) return base
   return name.trim()
 }
@@ -121,9 +121,9 @@ function formatTime(value?: Timestamp) {
 
 type Props = {
   mobileInline?: boolean
+  restaurantId?: string
 }
-
-export default function OpinionBoard({ mobileInline = false }: Props) {
+export default function OpinionBoard({ mobileInline = false, restaurantId }: Props) {
   const [open, setOpen] = useState(false)
   const [opinions, setOpinions] = useState<Opinion[]>([])
   const [name, setName] = useState(() => fallbackNickname())
@@ -140,20 +140,26 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
   const [deleteOpinionError, setDeleteOpinionError] = useState(false)
   const [deletingCommentKey, setDeletingCommentKey] = useState<string | null>(null)
   const [deleteCommentPw, setDeleteCommentPw] = useState('')
+  const boardTitle = restaurantId ? '식당 의견' : '자유 의견'
+  const commentCollectionName = restaurantId ? 'replies' : 'comments'
+  const opinionCollection = () => restaurantId ? collection(db, 'restaurant_opinions', restaurantId, 'items') : collection(db, 'opinions')
+  const opinionDoc = (opinionId: string) => restaurantId ? doc(db, 'restaurant_opinions', restaurantId, 'items', opinionId) : doc(db, 'opinions', opinionId)
+  const commentCollection = (opinionId: string) => restaurantId ? collection(db, 'restaurant_opinions', restaurantId, 'items', opinionId, commentCollectionName) : collection(db, 'opinions', opinionId, commentCollectionName)
+  const commentDoc = (opinionId: string, commentId: string) => restaurantId ? doc(db, 'restaurant_opinions', restaurantId, 'items', opinionId, commentCollectionName, commentId) : doc(db, 'opinions', opinionId, commentCollectionName, commentId)
   const [deleteCommentError, setDeleteCommentError] = useState(false)
 
 
   useEffect(() => {
-    const q = query(collection(db, 'opinions'), orderBy('createdAt', 'desc'))
+    const q = query(opinionCollection(), orderBy('createdAt', 'desc'))
     return onSnapshot(q, snap => {
       setOpinions(snap.docs.map(item => ({ id: item.id, ...item.data() } as Opinion)).filter(item => !item.isDeleted))
     })
-  }, [])
+  }, [restaurantId])
 
 
   useEffect(() => {
     const unsubs = opinions.map(opinion => {
-      const commentsRef = collection(db, 'opinions', opinion.id, 'comments')
+      const commentsRef = commentCollection(opinion.id)
       const q = query(commentsRef, orderBy('createdAt', 'asc'))
       return onSnapshot(q, snap => {
         setCommentsByOpinion(prev => {
@@ -173,13 +179,13 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
       })
     })
     return () => { unsubs.forEach(unsub => unsub()) }
-  }, [opinions])
+  }, [opinions, restaurantId])
 
   const opinionCountLabel = useMemo(() => `${opinions.length}개 의견`, [opinions.length])
 
   const nextSequencedNickname = (baseName: string) => {
     const base = baseNickname(baseName)
-    if (!base) return ''
+    if (!base) return baseName.trim()
     let maxSuffix = 0
     const collect = (savedName: string) => {
       const { base: savedBase, suffix } = splitNickname(savedName)
@@ -195,14 +201,6 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
     return `${base}${maxSuffix + 1}`
   }
 
-
-  useEffect(() => {
-    const { base, suffix, isCandidate } = splitNickname(name)
-    if (!name.trim()) return
-    if (!isCandidate) setName('')
-    else if (suffix || base !== name) setName(base)
-  }, [name])
-
   const resetForm = () => {
     setName(fallbackNickname())
     setContent('')
@@ -211,11 +209,11 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
 
   const submitOpinion = async () => {
     const trimmedContent = content.trim()
-    const selectedName = baseNickname(name.trim()) || fallbackNickname()
+    const selectedName = name.trim() || fallbackNickname()
     const trimmedName = nextSequencedNickname(selectedName)
     if (!trimmedContent || !trimmedName || password.length < 1) return
     const hashedPw = await sha256(password)
-    await addDoc(collection(db, 'opinions'), {
+    await addDoc(opinionCollection(), {
       name: trimmedName,
       content: trimmedContent,
       password: hashedPw,
@@ -244,7 +242,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
     const isMaster = MASTER_CODE && deleteOpinionPw === MASTER_CODE
     const ok = await canEdit(deleteOpinionPw, opinion.password, opinion.hashed ?? false)
     if (!ok) { setDeleteOpinionError(true); return }
-    await updateDoc(doc(db, 'opinions', opinion.id), {
+    await updateDoc(opinionDoc(opinion.id), {
       isDeleted: true,
       deletedAt: serverTimestamp(),
       deletedByMaster: isMaster,
@@ -264,7 +262,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
     const ok = await canEdit(editPassword, opinion.password, opinion.hashed ?? false)
     if (!ok) { setEditError(true); return }
     if (!editingContent.trim()) return
-    await updateDoc(doc(db, 'opinions', opinion.id), {
+    await updateDoc(opinionDoc(opinion.id), {
       content: editingContent.trim(),
       updatedAt: serverTimestamp(),
       editedByMaster: isMaster,
@@ -292,11 +290,11 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
 
   const submitComment = async (opinionId: string) => {
     const state = commentsByOpinion[opinionId]
-    const selectedName = baseNickname(state?.name.trim() || '') || fallbackNickname()
+    const selectedName = state?.name.trim() || fallbackNickname()
     const commentName = nextSequencedNickname(selectedName)
     if (!state?.content.trim() || !commentName || state.password.length < 1) return
     const hashedPw = await sha256(state.password)
-    await addDoc(collection(db, 'opinions', opinionId, 'comments'), {
+    await addDoc(commentCollection(opinionId), {
       name: commentName,
       content: state.content.trim(),
       password: hashedPw,
@@ -319,7 +317,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
     }
     updateCommentState(opinionId, {
       open: true,
-      name: baseNickname(state?.name || '') || fallbackNickname(),
+      name: state?.name.trim() || fallbackNickname(),
     })
   }
 
@@ -339,7 +337,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
     const isMaster = MASTER_CODE && deleteCommentPw === MASTER_CODE
     const ok = await canEdit(deleteCommentPw, comment.password, comment.hashed ?? false)
     if (!ok) { setDeleteCommentError(true); return }
-    await updateDoc(doc(db, 'opinions', opinionId, 'comments', comment.id), {
+    await updateDoc(commentDoc(opinionId, comment.id), {
       isDeleted: true,
       deletedAt: serverTimestamp(),
       deletedByMaster: isMaster,
@@ -354,11 +352,11 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
         type="button"
         onClick={() => setOpen(value => !value)}
         className="pointer-events-auto flex min-h-12 w-36 items-center justify-center gap-2 rounded-full bg-teal-600 px-4 py-2 text-white shadow-xl shadow-teal-600/25 ring-4 ring-white/80 transition hover:bg-teal-700 active:scale-95 max-sm:w-36"
-        aria-label="자유 의견"
-        title="자유 의견"
+        aria-label={boardTitle}
+        title={boardTitle}
       >
         <span className="text-lg" aria-hidden="true">💬</span>
-        <span className="whitespace-nowrap text-sm font-black leading-4">자유 의견</span>
+        <span className="whitespace-nowrap text-sm font-black leading-4">{boardTitle}</span>
       </button>
       )}
 
@@ -368,7 +366,7 @@ export default function OpinionBoard({ mobileInline = false }: Props) {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[10px] font-semibold text-teal-600">로그인 없이 작성</p>
-                <h2 className="text-sm font-bold text-gray-950">자유 의견</h2>
+                <h2 className="text-sm font-bold text-gray-950">{boardTitle}</h2>
               </div>
               <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-700">{opinionCountLabel}</span>
             </div>

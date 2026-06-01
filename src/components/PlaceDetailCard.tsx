@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import type { Place } from '../hooks/usePlaces'
+import { useRestaurantStats } from '../hooks/useRestaurantStats'
+import OpinionBoard from './OpinionBoard'
 
 interface Props {
   place: Place
@@ -9,6 +11,7 @@ interface Props {
 
 export default function PlaceDetailCard({ place: r, onClose, mobileInline = false }: Props) {
   const [copyToast, setCopyToast] = useState(false)
+  const { stats, saving, activeActions, act } = useRestaurantStats(r.id)
 
   const handleCopyAddress = async () => {
     await navigator.clipboard.writeText(r.roadAddress || r.address)
@@ -107,10 +110,22 @@ export default function PlaceDetailCard({ place: r, onClose, mobileInline = fals
         <a href={r.placeUrl} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-block text-xs text-blue-500 hover:underline">
           카카오맵에서 상세보기
         </a>
+        <div className="mt-3">
+          <OpinionBoard restaurantId={r.id} mobileInline />
+        </div>
       </div>
 
       {/* 하단 버튼 */}
-      <div className="border-t border-gray-100 px-4 py-3 flex items-center justify-between">
+      <div className="border-t border-gray-100 px-4 py-3">
+        <div className="mb-3 grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => { void act('WANT') }} disabled={saving !== null} className={`flex h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-black ring-1 transition disabled:opacity-60 ${activeActions.WANT ? 'bg-rose-500 text-white ring-rose-500' : 'bg-rose-50 text-rose-600 ring-rose-100 hover:bg-rose-100'}`}>
+            <span aria-hidden="true">❤️</span><span>먹고싶어요 {stats?.want_count ?? 0}</span>
+          </button>
+          <button type="button" onClick={() => { void act('VISITED') }} disabled={saving !== null} className={`flex h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-black ring-1 transition disabled:opacity-60 ${activeActions.VISITED ? 'bg-green-600 text-white ring-green-600' : 'bg-green-50 text-green-700 ring-green-100 hover:bg-green-100'}`}>
+            <span aria-hidden="true">🍚</span><span>먹고왔어요 {stats?.visited_count ?? 0}</span>
+          </button>
+        </div>
+        <div className="flex items-center justify-between">
         <div className="flex gap-4">
           <button
             onClick={handleCopyAddress}
@@ -156,6 +171,7 @@ export default function PlaceDetailCard({ place: r, onClose, mobileInline = fals
           </button>
         </div>
       </div>
+    </div>
     </div>
   )
 }

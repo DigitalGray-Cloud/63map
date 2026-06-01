@@ -24,10 +24,10 @@ service cloud.firestore {
       allow write: if false;
       match /items/{itemId} {
         allow read, create: if true;
-        allow update, delete: if false;
+        allow update, delete: if true;
         match /replies/{replyId} {
           allow read, create: if true;
-          allow update, delete: if false;
+          allow update, delete: if true;
         }
       }
     }

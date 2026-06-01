@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { collection, doc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore'
-import { httpsCallable } from 'firebase/functions'
-import { db, functions } from '../firebase'
+import { db } from '../firebase'
 import type { RestaurantActionType, RestaurantStats } from '../types/ranking'
 
 export const emptyStats = (restaurantId: string): RestaurantStats => ({
@@ -48,8 +47,9 @@ function betaStatsId(restaurantId: string) {
   return 'restaurant_stats__' + restaurantId.replace(/[^a-zA-Z0-9_-]/g, '_')
 }
 
-function betaActionId(restaurantId: string, actionType: RestaurantActionType, userHash: string, actionDay: string) {
-  return ['restaurant_action', restaurantId, actionType, userHash, actionDay].join('__').replace(/[^a-zA-Z0-9_-]/g, '_')
+function actionId(restaurantId: string, actionType: RestaurantActionType) {
+  const random = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)
+  return ['restaurant_action', restaurantId, actionType, random].join('__').replace(/[^a-zA-Z0-9_-]/g, '_')
 }
 
 async function recordActionInCollection(params: {
@@ -60,27 +60,22 @@ async function recordActionInCollection(params: {
 }) {
   const actionDay = dayKeyInSeoul()
   const userHash = await sha256([navigator.userAgent, localVisitorId(), 'map63-local-beta'].join('|'))
-  const actionId = params.actionsCollection === 'visit_logs'
-    ? betaActionId(params.restaurantId, params.actionType, userHash, actionDay)
-    : [params.restaurantId, params.actionType, userHash, actionDay].join('_')
   const statsId = params.statsCollection === 'visit_stats' ? betaStatsId(params.restaurantId) : params.restaurantId
-  const actionRef = doc(db, params.actionsCollection, actionId)
+  const actionRef = doc(db, params.actionsCollection, actionId(params.restaurantId, params.actionType))
   const statsRef = doc(db, params.statsCollection, statsId)
 
   return runTransaction(db, async tx => {
-    const actionSnap = await tx.get(actionRef)
     const statsSnap = await tx.get(statsRef)
     const current = normalizeStats(params.restaurantId, statsSnap.data() as Partial<RestaurantStats> | undefined)
-    if (actionSnap.exists()) return { duplicate: true, stats: current }
-
+    const now = serverTimestamp()
     const next = {
       restaurant_id: params.restaurantId,
       want_count: current.want_count + (params.actionType === 'WANT' ? 1 : 0),
       visited_count: current.visited_count + (params.actionType === 'VISITED' ? 1 : 0),
       weekly_rank: current.weekly_rank,
       weekly_rank_change: current.weekly_rank_change,
-      created_at: statsSnap.exists() ? current.created_at : serverTimestamp(),
-      updated_at: serverTimestamp(),
+      created_at: statsSnap.exists() ? current.created_at : now,
+      updated_at: now,
     }
 
     tx.set(actionRef, {
@@ -88,10 +83,10 @@ async function recordActionInCollection(params: {
       user_hash: userHash,
       action_type: params.actionType,
       action_day: actionDay,
-      created_at: serverTimestamp(),
+      created_at: now,
     })
     tx.set(statsRef, next, { merge: true })
-    return { duplicate: false, stats: next }
+    return { stats: next }
   })
 }
 
@@ -106,10 +101,14 @@ async function recordActionInFirestore(restaurantId: string, actionType: Restaur
 export function useRestaurantStats(restaurantId?: string) {
   const [stats, setStats] = useState<RestaurantStats | null>(restaurantId ? emptyStats(restaurantId) : null)
   const [saving, setSaving] = useState<RestaurantActionType | null>(null)
+  const [activeActions, setActiveActions] = useState<Record<RestaurantActionType, boolean>>({ WANT: false, VISITED: false })
+  const [recordedActions, setRecordedActions] = useState<Record<RestaurantActionType, boolean>>({ WANT: false, VISITED: false })
 
   useEffect(() => {
     if (!restaurantId) { setStats(null); return }
     setStats(emptyStats(restaurantId))
+    setActiveActions({ WANT: false, VISITED: false })
+    setRecordedActions({ WANT: false, VISITED: false })
     const unsubOfficial = onSnapshot(doc(db, 'restaurant_stats', restaurantId), snap => {
       if (snap.exists()) setStats(normalizeStats(restaurantId, snap.data() as Partial<RestaurantStats> | undefined))
     }, () => {})
@@ -119,35 +118,39 @@ export function useRestaurantStats(restaurantId?: string) {
     return () => { unsubOfficial(); unsubBeta() }
   }, [restaurantId])
 
-  const sendAction = useMemo(() => httpsCallable(functions, 'restaurantAction'), [])
-
   const act = async (actionType: RestaurantActionType) => {
     if (!restaurantId || saving) return
     const previous = stats
-    setSaving(actionType)
+    const wasActive = activeActions[actionType]
+    const delta = wasActive ? -1 : 1
+
+    setActiveActions(current => ({ ...current, [actionType]: !current[actionType] }))
     setStats(current => {
       const next = current || emptyStats(restaurantId)
-      return { ...next, want_count: next.want_count + (actionType === 'WANT' ? 1 : 0), visited_count: next.visited_count + (actionType === 'VISITED' ? 1 : 0) }
-    })
-    try {
-      let data: { stats?: Partial<RestaurantStats>; duplicate?: boolean }
-      try {
-        const result = await sendAction({ restaurantId, actionType })
-        data = result.data as { stats?: Partial<RestaurantStats>; duplicate?: boolean }
-      } catch {
-        data = await recordActionInFirestore(restaurantId, actionType)
+      return {
+        ...next,
+        want_count: Math.max(0, next.want_count + (actionType === 'WANT' ? delta : 0)),
+        visited_count: Math.max(0, next.visited_count + (actionType === 'VISITED' ? delta : 0)),
       }
+    })
+
+    if (wasActive || recordedActions[actionType]) return
+
+    setSaving(actionType)
+    try {
+      const data = await recordActionInFirestore(restaurantId, actionType)
       if (data.stats) setStats(normalizeStats(restaurantId, data.stats))
-      if (data.duplicate && previous) setStats(previous)
+      setRecordedActions(current => ({ ...current, [actionType]: true }))
     } catch (e) {
       console.warn('restaurant action failed', e)
       if (previous) setStats(previous)
+      setActiveActions(current => ({ ...current, [actionType]: false }))
     } finally {
       setSaving(null)
     }
   }
 
-  return { stats, saving, act }
+  return { stats, saving, activeActions, act }
 }
 
 export function useRestaurantStatsMap() {

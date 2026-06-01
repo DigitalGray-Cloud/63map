@@ -12,7 +12,7 @@ type Props = {
 
 export default function MainRankingWidgets({ restaurants, onSelect, mobileInline = false }: Props) {
   const { statsMap } = useRestaurantStatsMap()
-  const [open, setOpen] = useState(mobileInline)
+  const [open, setOpen] = useState(true)
   const popular = rankRestaurants(restaurants, statsMap).slice(0, 10)
 
   return (
@@ -32,9 +32,9 @@ export default function MainRankingWidgets({ restaurants, onSelect, mobileInline
       {(open || mobileInline) && (
         <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white/95 shadow-xl backdrop-blur">
           <div className="flex items-center justify-between border-b border-gray-100 px-3 py-2">
-            <h2 className="text-xs font-black text-gray-950">오늘 인기맛집 TOP10</h2>
+            <h2 className="rounded-md bg-orange-100 px-2 py-1 text-sm font-black text-orange-700 ring-1 ring-orange-200">오늘 인기맛집 TOP10</h2>
             <div className="flex items-center gap-1.5">
-              <a href="/ranking" className="rounded-full bg-gray-950 px-2.5 py-1 text-[10px] font-black text-white">TOP100</a>
+              <a href="/ranking" className="rounded-full bg-gray-950 px-2.5 py-1 text-[10px] font-black text-white">TOP10</a>
               {!mobileInline && (
                 <button
                   type="button"
