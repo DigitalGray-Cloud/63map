@@ -1,0 +1,177 @@
+
+  :root{--ink:#3E3557;--sub:#7A7094;--gold:#C9A55C;--ease:cubic-bezier(.22,.8,.26,1)}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#F6EEFA;color:var(--ink);font-family:'Noto Sans KR',sans-serif}
+  .backdrop{position:fixed;inset:0;background:#d5defb url('/sky/journey-sky.webp') center/cover no-repeat}
+  .stage{position:fixed;top:50%;left:50%;width:min(100vw,100vh*1.0);aspect-ratio:1/1;transform:translate(-50%,-50%) scale(var(--zoom,1));
+    transition:transform 1.1s var(--ease)}
+  @media (min-aspect-ratio:1/1){ .stage{width:auto;height:min(100vh*1.18,100vw)} }
+  .stage img.map{width:100%;height:100%;display:block;user-select:none}
+
+  /* 팻말 이름표 (그림의 빈 팻말 위에 얹음) */
+  .spot{position:absolute;transform:translate(-50%,-50%);cursor:pointer;border:none;background:transparent;padding:0}
+  .spot .plate{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:7.4em;padding:.35em .9em;
+    font-family:'Gowun Batang',serif;font-weight:700;font-size:clamp(10px,1.25vh,15px);color:var(--ink);letter-spacing:.02em;line-height:1.15}
+  .spot .plate small{font-family:'Noto Sans KR';font-size:.62em;letter-spacing:.22em;color:var(--gold);font-weight:700}
+  .spot::after{content:'';position:absolute;inset:-30% -10%;border-radius:999px;box-shadow:0 0 0 0 rgba(255,236,170,0);transition:box-shadow .4s}
+  .spot:hover::after,.spot.on::after{box-shadow:0 0 0 3px rgba(226,194,122,.9),0 0 34px 10px rgba(255,236,170,.75)}
+  .spot.soon .plate{color:var(--sub);font-weight:400}
+  .spark{position:absolute;pointer-events:none;width:10px;height:10px;transform:translate(-50%,-50%);
+    background:radial-gradient(#fff,rgba(255,230,160,.9) 40%,transparent 70%);border-radius:50%;animation:tw 2.6s ease-in-out infinite}
+
+  /* 상단 */
+  .top{position:fixed;top:24px;left:32px;z-index:5;font-family:'Gowun Batang',serif}
+  .top small{display:block;font-family:'Noto Sans KR';font-size:12px;letter-spacing:.07em;color:#705835;font-weight:700}
+  .top p{margin:.3em 0 .45em;font-size:clamp(14px,1.2vw,17px)}
+  .count{position:fixed;top:30px;right:32px;z-index:5;font-size:12px;color:var(--sub);background:rgba(255,255,255,.75);
+    border:1px solid rgba(201,165,92,.4);padding:7px 14px;border-radius:999px;backdrop-filter:blur(8px)}
+
+  /* 떠다니는 요정 */
+  #fairy{position:fixed;z-index:8;width:clamp(90px,13vh,150px);left:0;top:0;pointer-events:none;will-change:transform}
+  #fairy img{width:100%;display:block;filter:drop-shadow(0 12px 22px rgba(120,150,220,.35));animation:bob 2.8s ease-in-out infinite}
+  #fairy.flip img{transform:scaleX(-1);animation-name:bobf}
+  #bubble{position:fixed;z-index:9;max-width:300px;background:#fff;border:1.5px solid rgba(201,165,92,.6);border-radius:18px;
+    padding:12px 16px;box-shadow:0 14px 34px rgba(120,100,170,.18);pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .35s,transform .35s var(--ease)}
+  #bubble.show{opacity:1;transform:none}
+  #bubble b{font-family:'Gowun Batang',serif;font-size:14px;display:block}
+  #bubble span{font-family:'Gaegu',cursive;font-size:18px;line-height:1.35;display:block}
+  #bubble em{font-style:normal;font-size:10px;letter-spacing:.2em;color:var(--gold);font-weight:700}
+  .trail{position:fixed;z-index:7;width:6px;height:6px;border-radius:50%;pointer-events:none;
+    background:radial-gradient(#fff,#F4D892 55%,transparent 70%);animation:fall 1.2s ease-out forwards}
+  #veil{position:fixed;inset:0;background:#FFFDF8;opacity:0;pointer-events:none;transition:opacity .6s;z-index:20}
+  #veil.on{opacity:1}
+
+  @keyframes bob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-12px) rotate(3deg)}}
+  @keyframes bobf{0%,100%{transform:scaleX(-1) translateY(0) rotate(-3deg)}50%{transform:scaleX(-1) translateY(-12px) rotate(3deg)}}
+  @keyframes tw{0%,100%{opacity:.2;transform:translate(-50%,-50%) scale(.6)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.2)}}
+  @keyframes fall{to{opacity:0;transform:translateY(22px) scale(.3)}}
+  #fairy-guide{position:fixed;pointer-events:none;z-index:9999;width:48px;height:48px;left:-100px;top:-100px;
+    filter:drop-shadow(0 2px 10px rgba(96,165,250,.5))}
+  #fairy-guide svg{display:block;animation:fairy-float 2s ease-in-out infinite;transform-origin:center}
+  #fairy-guide.flipped svg{transform:scaleX(-1);animation:fairy-float-flip 2s ease-in-out infinite}
+  .fairy-star{position:fixed;pointer-events:none;z-index:9997;user-select:none}
+  .dust{position:fixed;pointer-events:none;z-index:9996;width:4px;height:4px;border-radius:50%;
+    background:radial-gradient(#fff,#F4D892 55%,transparent 70%);animation:dust .9s ease-out forwards}
+
+  @keyframes fairy-float{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-6px) rotate(2deg)}}
+  @keyframes fairy-float-flip{0%,100%{transform:scaleX(-1) translateY(0) rotate(2deg)}50%{transform:scaleX(-1) translateY(-6px) rotate(-2deg)}}
+  @keyframes fairy-spin{0%{transform:rotate(0) scale(1)}40%{transform:rotate(200deg) scale(1.3)}70%{transform:rotate(340deg) scale(.9)}100%{transform:rotate(360deg) scale(1)}}
+  @keyframes star-burst{0%{transform:translate(0,0) scale(1);opacity:1}100%{transform:translate(var(--tx),var(--ty)) scale(0);opacity:0}}
+  @keyframes dust{0%{transform:translate(0,0) scale(1);opacity:1}100%{transform:translate(var(--dx),18px) scale(.2);opacity:0}}
+:root{color-scheme:only light}
+
+.top h1{margin:.12em 0 0;font-size:clamp(21px,2.5vw,32px)}
+.top,.count{text-shadow:0 1px 9px white;pointer-events:none}
+#atlas{position:absolute;inset:0;display:flex;align-items:center;overflow:auto hidden;scrollbar-width:thin;overscroll-behavior-x:contain}
+.stage{position:relative;top:auto;left:auto;flex:none;margin-inline:auto;width:min(100vw,118svh);height:auto;container-type:inline-size;transform:scale(var(--zoom,1))}
+.stage picture{display:block}
+.spot{min-height:38px;min-width:0;width:7.7%;touch-action:manipulation}
+.spot .plate{white-space:nowrap;min-width:0;padding:0;font-size:clamp(9px,1.27cqw,18px)}
+.spot.soon{width:6%}
+.spot.soon .plate{font-size:clamp(9px,1.06cqw,15px);text-shadow:0 0 4px #fff}
+.spot::after{inset:16% 0}
+.spot:focus-visible{outline:2px solid #9c7135;outline-offset:1px;border-radius:12px}
+.stage .map{opacity:0;transition:opacity .45s}
+.stage.ready .map{opacity:1}
+#loading,#coordinates{position:fixed;left:50%;top:56%;transform:translateX(-50%);background:#fffbf1;color:#785619;padding:8px 16px;border-radius:20px}
+#coordinates{top:auto;bottom:12px;z-index:12}
+#bubble{width:max-content;max-width:min(290px,90vw);visibility:hidden}
+#bubble.show{visibility:visible}
+#bubble em{letter-spacing:.08em}
+#fairy{width:clamp(78px,11vh,136px)}
+@media(max-width:650px){
+  .stage{width:100%}
+  .top{left:16px;top:18px}
+  .count{right:12px;top:20px;font-size:10px;padding:5px 8px}
+  .spot{min-height:44px}
+  #fairy{width:78px}
+  #atlas::after{content:none}
+  .mobile-hint{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);font:700 16px Gaegu,cursive;color:#564666;background:#fffcf4e8;border:1px solid #dbc594;border-radius:18px;padding:5px 14px;white-space:nowrap;pointer-events:none}
+}
+@media(min-width:651px){.mobile-hint{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}#fairy-guide,.fairy-star,.dust,.trail{display:none}}
+@media(pointer:coarse){#fairy-guide,.fairy-star,.dust{display:none}}
+
+.copyright {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(6px, env(safe-area-inset-bottom));
+  pointer-events: none;
+  color: #514562;
+  font: 500 clamp(10px, .85vw, 13px)/1.4 'Noto Sans KR', sans-serif;
+  text-shadow: 0 0 4px white, 0 0 8px white;
+}
+@media (max-width:650px) {
+  .mobile-hint { bottom: calc(max(6px, env(safe-area-inset-bottom)) + 19px); }
+}
+
+.spot.featured { width: 18%; }
+.spot.featured .plate { font-size: clamp(14px, 2.35cqw, 28px); }
+.spot.featured .plate small { font-size: .50em; color: #785521; }
+.spot.featured::before {
+  content: '';
+  position: absolute;
+  bottom: 55%;
+  left: -22%;
+  width: 144%;
+  height: 11cqw;
+}
+
+@media(max-width:650px){.count{top:auto;bottom:calc(max(6px,env(safe-area-inset-bottom)) + 62px);right:12px}.spot:not(.featured) .plate small{display:none}.spot:not(.featured) .plate{background:#fff6e6eb;border-radius:4px;padding:2px;font-size:10px}}
+
+/* The center coordinate plane is 440 units of the 1024-unit panorama. */
+.spot { left: var(--x); top: var(--y); }
+.journey-caption .daily { color: #7c334d; }
+.journey-caption .little { color: #72501d; }
+.journey-caption .heart { color: #215d57; }
+.journey-caption .built { color: #574484; }
+.journey-caption strong { color: #302743; font-weight: 700; }
+
+@media (min-aspect-ratio: 1/1) {
+  #atlas:has(.panoramic:only-child) { overflow: clip; }
+  .stage.panoramic {
+    width: min(100vw, max(111.62svh, 42.96875vw));
+    aspect-ratio: 440 / 394.2;
+    height: auto;
+  }
+  .panoramic picture {
+    position: absolute;
+    inset-block: 0;
+    left: 50%;
+    width: 232.7273%;
+    transform: translateX(-50%);
+  }
+  .panoramic .spot { left: var(--wide-x, var(--x)); top: var(--wide-y, var(--y)); }
+}
+
+.theme-controls {
+  position: fixed; z-index: 6; top: 24px; right: 24px;
+  display: grid; justify-items: end; gap: 6px;
+}
+.theme-controls .count { position: static; padding: 3px 10px; }
+#theme {
+  max-width: 100%; border: 1px solid #c5a872; border-radius: 16px;
+  padding: 5px 7px; background: #fffcf2f5; color: #453856;
+  font: 700 13px 'Gowun Batang', serif; cursor: pointer;
+}
+#atlas:has(.weekday-stage:only-child) { overflow: clip; }
+.stage.weekday-stage {
+  width: min(100vw, max(143.32svh, 55vw)); height: auto;
+  aspect-ratio: 440 / 307;
+}
+.weekday-stage picture {
+  position: absolute; inset-block: 0; left: 50%;
+  width: 181.81818%; transform: translateX(-50%);
+}
+.weekday-stage .spot { width: 12%; }
+.weekday-stage .spot.featured { width: 14%; }
+.weekday-stage .spot.featured .plate { font-size: clamp(11px,1.9cqw,24px); }
+body[data-day]:not([data-day="fri"]) .backdrop {
+  background: linear-gradient(var(--week-sky), var(--week-ground));
+}
+@media(max-width:650px) {
+  .theme-controls { top: 104px; right: 14px; left: 16px; display:flex; flex-direction:row-reverse; justify-content:space-between; align-items:center }
+}
+@media(max-aspect-ratio:1/1) {
+  .weekday-stage img.map { mask-image: linear-gradient(transparent, black 6%, black 93%, transparent); }
+}

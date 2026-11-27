@@ -37,7 +37,7 @@ class MainActivity : AppCompatActivity() {
                     return openExternalIfNeeded(Uri.parse(url))
                 }
             }
-            loadUrl("https://63map.com")
+            loadUrl("https://63map.com/map/")
         }
         setContentView(webView)
     }

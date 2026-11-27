@@ -1,0 +1,21 @@
+{
+  "framework": "vite",
+  "rewrites": [
+    {
+      "source": "/map/ranking",
+      "destination": "/map/index.html"
+    },
+    {
+      "source": "/map/admin/stats",
+      "destination": "/map/index.html"
+    },
+    {
+      "source": "/ranking",
+      "destination": "/map/index.html"
+    },
+    {
+      "source": "/admin/stats",
+      "destination": "/map/index.html"
+    }
+  ]
+}

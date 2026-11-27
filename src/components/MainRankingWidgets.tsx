@@ -34,7 +34,7 @@ export default function MainRankingWidgets({ restaurants, onSelect, mobileInline
           <div className="flex items-center justify-between border-b border-gray-100 px-3 py-2">
             <h2 className="rounded-md bg-orange-100 px-2 py-1 text-sm font-black text-orange-700 ring-1 ring-orange-200">오늘 인기맛집 TOP10</h2>
             <div className="flex items-center gap-1.5">
-              <a href="/ranking" className="rounded-full bg-gray-950 px-2.5 py-1 text-[10px] font-black text-white">TOP10</a>
+              <a href="/map/ranking" className="rounded-full bg-gray-950 px-2.5 py-1 text-[10px] font-black text-white">TOP10</a>
               {!mobileInline && (
                 <button
                   type="button"

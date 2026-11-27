@@ -7,11 +7,54 @@
     ],
     "rewrites": [
       {
+        "source": "/map/ranking",
+        "destination": "/map/index.html"
+      },
+      {
+        "source": "/map/admin/stats",
+        "destination": "/map/index.html"
+      },
+      {
+        "source": "/ranking",
+        "destination": "/map/index.html"
+      },
+      {
+        "source": "/admin/stats",
+        "destination": "/map/index.html"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
     ],
     "headers": [
+      {
+        "source": "/",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/index.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/sw.js",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
       {
         "source": "/apk-version.json",
         "headers": [

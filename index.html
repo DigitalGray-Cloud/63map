@@ -1,99 +1,38 @@
 <!doctype html>
 <html lang="ko">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="manifest" href="/manifest.json" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="theme-color" content="#f97316" />
-    <title>63맵 - 오늘 뭐먹지? 63맵에서 찾자!</title>
-    <meta name="description" content="여의도 63빌딩 주변 맛집과 식당 추천을 지도에서 빠르게 확인하세요. 63빌딩 근처 한식, 중식, 분식, 양식 식당을 찾아볼 수 있습니다." />
-    <meta name="keywords" content="63맵, 63빌딩 맛집, 여의도 맛집, 63빌딩 식당, 여의도 점심, 식당 추천 지도" />
-    <meta name="robots" content="index, follow, max-image-preview:large" />
-    <link rel="canonical" href="https://63map.com/" />
-    <meta name="geo.region" content="KR-11" />
-    <meta name="geo.placename" content="서울특별시 영등포구 여의도동 63빌딩" />
-    <meta name="geo.position" content="37.5208;126.9401" />
-    <meta name="ICBM" content="37.5208, 126.9401" />
-
-    <!-- Favicon -->
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/android-icon-192x192.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-icon-180x180.png" />
-    <link rel="apple-touch-icon-precomposed" href="/apple-icon-precomposed.png" />
-
-    <!-- OG / SNS 썸네일 -->
-    <meta property="og:title" content="63맵 - 오늘 뭐먹지? 63맵에서 찾자!" />
-    <meta property="og:description" content="여의도 63빌딩 주변 맛집과 오늘의 식당 추천을 지도에서 확인하세요." />
-    <meta property="og:image" content="https://63map.com/og-image.png" />
-    <meta property="og:url" content="https://63map.com/" />
-    <meta property="og:type" content="website" />
-    <meta property="og:locale" content="ko_KR" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="63맵 - 오늘 뭐먹지? 63맵에서 찾자!" />
-    <meta name="twitter:description" content="여의도 63빌딩 주변 맛집과 오늘의 식당 추천을 지도에서 확인하세요." />
-    <meta name="twitter:image" content="https://63map.com/og-image.png" />
-
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-QY6X054MER"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'G-QY6X054MER');
-    </script>
-
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@graph": [
-          {
-            "@type": "WebSite",
-            "@id": "https://63map.com/#website",
-            "url": "https://63map.com/",
-            "name": "63맵",
-            "description": "여의도 63빌딩 주변 맛집과 식당 추천 지도",
-            "inLanguage": "ko-KR"
-          },
-          {
-            "@type": "WebApplication",
-            "@id": "https://63map.com/#app",
-            "url": "https://63map.com/",
-            "name": "63맵",
-            "applicationCategory": "MapApplication",
-            "operatingSystem": "Web",
-            "inLanguage": "ko-KR",
-            "areaServed": {
-              "@type": "Place",
-              "name": "63빌딩 주변",
-              "address": {
-                "@type": "PostalAddress",
-                "addressCountry": "KR",
-                "addressRegion": "서울특별시",
-                "addressLocality": "영등포구",
-                "streetAddress": "63로 50"
-              },
-              "geo": {
-                "@type": "GeoCoordinates",
-                "latitude": 37.5208,
-                "longitude": 126.9401
-              }
-            }
-          }
-        ]
-      }
-    </script>
-
-    <!-- Kakao Maps SDK -->
-    <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=%VITE_KAKAO_MAP_KEY%&libraries=services"></script>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-    <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js'));
-      }
-    </script>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="darkreader-lock">
+  <meta name="color-scheme" content="only light">
+  <meta name="description" content="매일 조금씩, 마음으로 지은 지도">
+  <title>63MAP · My Journey</title>
+  <link rel="canonical" href="https://63map.com/">
+  <meta property="og:title" content="63MAP · My Journey">
+  <meta property="og:description" content="매일 조금씩, 마음으로 지은 지도">
+  <meta property="og:image" content="https://63map.com/sky/og.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;700&display=swap">
+  <link rel="stylesheet" href="/src/sky/sky.css">
+</head>
+<body>
+  <div class="backdrop"></div>
+  <header class="top">
+    <h1 lang="en">63MAP · My Journey</h1>
+    <p class="journey-caption"><span class="daily">매일</span> <span class="little">조금씩</span>, <span class="heart">마음</span>으로 <span class="built">지은</span> <strong>지도</strong></p>
+    <small lang="en">Made with Joy · since 11.25</small>
+  </header>
+  <div class="theme-controls">
+    <div id="count" class="count"></div>
+    <select id="theme" aria-label="요일 테마 선택"></select>
+  </div>
+  <main id="atlas" aria-label="작품 선택 지도"></main>
+  <div id="loading" role="status">✦ 지도를 펼치는 중</div>
+  <div id="fairy"><picture><source srcset="/sky/fairy.webp" type="image/webp"><img src="/sky/fairy.png" alt=""></picture></div>
+  <aside id="bubble" role="status"><b></b><span></span><em></em></aside>
+  <output id="coordinates" hidden></output>
+  <footer class="copyright" lang="en">© 2026 i Development Team enJoy PK. All rights reserved.</footer>
+  <div id="veil"></div>
+  <script type="module" src="/src/sky/main.js"></script>
+</body>
 </html>

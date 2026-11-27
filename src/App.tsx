@@ -278,18 +278,18 @@ export default function App() {
   }
 
   const openRestaurantFromRoute = (restaurant: Restaurant) => {
-    window.history.pushState(null, '', '/')
+    window.history.pushState(null, '', '/map/')
     window.dispatchEvent(new Event('map63:navigate'))
     setSearchQuery('')
     setSelectedPlace(restaurant)
     setMobileDetailOpen(true)
   }
 
-  if (pathname === '/ranking') {
+  if (pathname === '/map/ranking' || pathname === '/ranking') {
     return <RankingPage restaurants={restaurants} loading={dbLoading} onSelect={openRestaurantFromRoute} />
   }
 
-  if (pathname === '/admin/stats') {
+  if (pathname === '/map/admin/stats' || pathname === '/admin/stats') {
     return <AdminStatsPage restaurants={restaurants} loading={dbLoading} />
   }
 

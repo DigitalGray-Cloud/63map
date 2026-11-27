@@ -1,5 +1,21 @@
 # 63map
 
+루트 경로 `/`에는 작품 선택 화면 **63MAP · My Journey**가 있고, 기존 여의도 맛집 지도는 `/map/`에서 열린다. 랭킹은 `/map/ranking`, 통계는 `/map/admin/stats`에서 확인할 수 있다.
+
+### 서비스 추가와 좌표 조정
+
+`src/sky/services.js`의 `services` 배열에 작품명, 영문 이름, 목적지 URL, 요정의 소개말과 좌표를 추가한다. `/?edit=1`에서 지도 그림을 누르면 해당 위치의 x와 y가 백분율로 표시된다. 섬을 추가할 때는 같은 파일의 `islands` 배열에 이미지를 등록하고 서비스의 `page`에 섬 번호를 적는다. 첫 섬은 0이다.
+
+### 운영 배포
+
+현재 `63map.com`은 Firebase Hosting의 `map63-database` 프로젝트에서 제공한다. `npm run build` 후 `firebase deploy --only hosting --project map63-database`로 대문과 각 작품의 진입 페이지를 함께 배포한다.
+
+주식 작품은 `/stock/`에서 공개 프런트엔드의 전용 배포본을 연다. 데이터 조회는 운영 API에 연결된다. LuckyStock 화면을 새로 배포한 뒤에는 Wrangler에 로그인한 환경에서 `node scripts/refresh-stock-portal.mjs`로 63맵용 화면도 갱신한다.
+
+### Vercel로 이전할 때
+
+저장소를 Vercel에서 가져와 Vite 프리셋, 빌드 명령 `npm run build`, 출력 폴더 `dist`를 선택한다. 기존 맛집 지도를 위해 빌드 환경에 `VITE_KAKAO_MAP_KEY` 등 기존 운영 설정을 등록한다. 미리보기에서 대문과 맛집 지도를 확인한 뒤 프로젝트의 Domains에 `63map.com`을 추가하고 도메인 관리 화면에 Vercel이 제시하는 DNS 레코드를 적용한다.
+
 63map은 여의도 63빌딩 주변 식당을 지도에서 빠르게 찾기 위한 모바일 우선 지도 서비스입니다.
 
 현재 버전은 63빌딩 중심 좌표를 기준으로 카카오 API에서 식당 데이터를 수집하고, Firestore에 저장된 데이터를 React 지도 UI에서 실시간으로 표시합니다.

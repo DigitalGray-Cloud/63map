@@ -18,8 +18,8 @@ export default function AdminStatsPage({ restaurants, loading }: Props) {
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
           <h1 className="text-base font-black text-gray-950">관리자 통계</h1>
           <div className="flex gap-2">
-            <a href="/ranking" className="rounded-full bg-orange-500 px-3 py-1.5 text-xs font-black text-white">랭킹</a>
-            <a href="/" className="rounded-full bg-gray-950 px-3 py-1.5 text-xs font-black text-white">지도</a>
+            <a href="/map/ranking" className="rounded-full bg-orange-500 px-3 py-1.5 text-xs font-black text-white">랭킹</a>
+            <a href="/map/" className="rounded-full bg-gray-950 px-3 py-1.5 text-xs font-black text-white">지도</a>
           </div>
         </div>
       </header>
