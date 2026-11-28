@@ -126,18 +126,32 @@ function addIsland(island, page, artworks = services) {
   }
 }
 const picker = document.querySelector('#theme')
-picker.add(new Option('오늘 테마 (자동)', 'auto'))
-for (const [key, theme] of Object.entries(week)) picker.add(new Option(theme.label, key))
 const requested = new URL(location.href).searchParams.get('day')
-picker.value = Object.hasOwn(week, requested) ? requested : 'auto'
+let selectedDay = Object.hasOwn(week, requested) ? requested : null
 let currentDay
+for (const [key, theme] of Object.entries(week)) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.dataset.day = key
+  button.dataset.kingdom = theme.label.split(' · ')[1]
+  button.setAttribute('aria-label', theme.label)
+  button.textContent = theme.label[0]
+  button.onclick = () => {
+    selectedDay = key === seoulDay() ? null : key
+    const url = new URL(location.href)
+    if (selectedDay) url.searchParams.set('day', selectedDay)
+    else url.searchParams.delete('day')
+    history.replaceState(null, '', url)
+    displayTheme()
+  }
+  picker.append(button)
+}
 
 function displayTheme() {
-  const today = seoulDay()
-  picker.options[0].textContent = '오늘 · ' + week[today].label.split(' · ')[1]
-  const key = picker.value === 'auto' ? today : picker.value
+  const key = selectedDay || seoulDay()
   if (key === currentDay || leaving) return
   currentDay = key
+  for (const button of picker.children) button.setAttribute('aria-pressed', String(button.dataset.day === key))
   clear()
   const theme = week[key]
   document.body.dataset.day = key
@@ -149,23 +163,17 @@ function displayTheme() {
   if (theme.positions) {
     visible = services.filter(service => theme.positions[service.sub]).map(service => {
       const [px, py] = theme.positions[service.sub]
-      return { ...service, wide: null, x: (px - 180) / 440 * 100, y: py / 307 * 100 }
+      return { ...service, wide: null, x: (px - 227.5) / 345 * 100, y: py / 307 * 100 }
     })
-    const image = '/sky/week/' + key + '.webp'
+    const image = '/sky/week/' + key + '.webp?v=2'
     addIsland({ weekday: true, label: theme.label, webp: image, png: image }, 0, visible)
   } else {
     islands.forEach((island, page) => addIsland(island, page))
   }
   const soonCount = visible.filter(service => service.soon).length
-  document.querySelector('#count').textContent = '✦ 서비스 ' + (visible.length - soonCount) + '개' + (soonCount ? ' · 준비 중 ' + soonCount + '곳' : '')
+  document.querySelector('#count').textContent = '✦ 서비스 ' + (visible.length - soonCount + 1) + '개' + (soonCount ? ' · 준비 중 ' + soonCount + '곳' : '')
 }
-picker.onchange = () => {
-  const url = new URL(location.href)
-  if (picker.value === 'auto') url.searchParams.delete('day')
-  else url.searchParams.set('day', picker.value)
-  history.replaceState(null, '', url)
-  displayTheme()
-}
+
 displayTheme()
 setInterval(displayTheme, 30000)
 document.addEventListener('visibilitychange', () => { if (!document.hidden) displayTheme() })

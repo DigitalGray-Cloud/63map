@@ -12,7 +12,7 @@
   <meta property="og:description" content="매일 조금씩, 마음으로 지은 지도">
   <meta property="og:image" content="https://63map.com/sky/og.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="/src/sky/sky.css">
 </head>
 <body>
@@ -24,7 +24,11 @@
   </header>
   <div class="theme-controls">
     <div id="count" class="count"></div>
-    <select id="theme" aria-label="요일 테마 선택"></select>
+    <nav id="theme" aria-label="요일별 왕국"></nav>
+    <a class="game-island" href="/superpower/" aria-label="초능력이 피었습니다 게임 입장">
+      <img src="/sky/superpower-island.webp" width="158" height="142" alt="">
+      <span>초능력이 피었습니다</span>
+    </a>
   </div>
   <main id="atlas" aria-label="작품 선택 지도"></main>
   <div id="loading" role="status">✦ 지도를 펼치는 중</div>
