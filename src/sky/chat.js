@@ -60,7 +60,8 @@ room.onclose = () => {
   messages.replaceChildren()
   login.reset()
   login.hidden = false
-  login.querySelector('button').disabled = false
+  login.elements.password.readOnly = false
+  login.elements.password.removeAttribute('aria-invalid')
   panel.hidden = true
   sender.value = draft.value = status.textContent = ''
   older.hidden = true
@@ -83,10 +84,20 @@ async function api(action, data = {}) {
 function errorMessage(error) {
   if (error.name!=='AbortError' && room.open) status.textContent = error.message
 }
+login.oninput = () => {
+  login.elements.password.removeAttribute('aria-invalid')
+  status.textContent=''
+}
+room.addEventListener('click', event => {
+  if (event.target !== room || login.hidden) return
+  const box = room.getBoundingClientRect()
+  if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) room.close()
+})
 login.onsubmit = async event => {
   event.preventDefault()
-  const button = login.querySelector('button')
-  button.disabled = true
+  const field = login.elements.password
+  if (field.readOnly || !field.value) return
+  field.readOnly = true
   try {
     const result = await api('login',{password:login.elements.password.value})
     token = result.token
@@ -97,8 +108,10 @@ login.onsubmit = async event => {
     sender.focus()
     sender.onchange()
     sync()
-  } catch (e) { errorMessage(e) }
-  finally { button.disabled = false }
+  } catch (e) {
+    if (room.open) { field.setAttribute('aria-invalid','true'); field.select() }
+    errorMessage(e)
+  } finally { field.readOnly = false }
 }
 function element(tag, text, cls) {
   const el = document.createElement(tag)
