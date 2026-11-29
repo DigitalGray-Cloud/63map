@@ -22,11 +22,11 @@ async function handle(request, env) {
       ])
       return new Response(null,{status:401})
     }
-    const ticket = (now+8*3600000)+'.'+crypto.randomUUID()
-    return Response.json({token:ticket+'.'+await sign(ticket)})
+    const ticket = (now+30_000)+'.'+crypto.randomUUID()
+    return Response.json({token:ticket+'.'+await sign('chat-30s:'+ticket)})
   }
   const token = (request.headers.get('Authorization')||'').match(/^Bearer (\d{13}\.[0-9a-f-]{36})\.([0-9a-f]{64})$/)
-  if (!token || +token[1].split('.')[0] <= now || !await crypto.subtle.verify('HMAC',signer,Uint8Array.from(token[2].match(/../g),v=>parseInt(v,16)),encoder.encode(token[1]))) return new Response(null,{status:401})
+  if (!token || +token[1].split('.')[0] <= now || !await crypto.subtle.verify('HMAC',signer,Uint8Array.from(token[2].match(/../g),v=>parseInt(v,16)),encoder.encode('chat-30s:'+token[1]))) return new Response(null,{status:401})
   if (body.action === 'send') {
     const text = typeof body.text === 'string' ? body.text.trim() : ''
     if (!['PC','MJ'].includes(body.sender) || !text || text.length>2000 || typeof body.id!=='string' || !/^[a-f0-9-]{36}$/.test(body.id)) return new Response(null,{status:400})

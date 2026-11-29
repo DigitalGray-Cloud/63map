@@ -17,6 +17,8 @@ const zone = {timeZone:'Asia/Seoul'}
 const date = new Intl.DateTimeFormat('ko-KR',{...zone,year:'numeric',month:'long',day:'numeric',weekday:'short'})
 const time = new Intl.DateTimeFormat('ko-KR',{...zone,hour:'numeric',minute:'2-digit'})
 let session, token, timer, first, last, lastDay, retry
+const roomLifetime = 30_000
+let closeTimer, closesAt
 let reading = false
 let lastTap = -Infinity
 $('#chat-key').onclick = () => {
@@ -25,11 +27,20 @@ $('#chat-key').onclick = () => {
     lastTap = -Infinity
     session = new AbortController()
     room.showModal()
+    closesAt = Date.now() + roomLifetime
+    closeTimer = setTimeout(() => room.close(), roomLifetime)
     login.elements.password.focus()
   } else lastTap = now
 }
+function closeIfExpired() {
+  if (room.open && Date.now() >= closesAt) room.close()
+}
+document.addEventListener('visibilitychange', closeIfExpired)
+window.addEventListener('pageshow', closeIfExpired)
+window.addEventListener('focus', closeIfExpired)
 room.querySelector('[data-close]').onclick = () => room.close()
 room.onclose = () => {
+  clearTimeout(closeTimer)
   session.abort()
   clearTimeout(timer)
   reading = false
@@ -48,6 +59,8 @@ room.onclose = () => {
   $('#chat-key').focus()
 }
 async function api(action, data = {}) {
+  closeIfExpired()
+  if (!room.open) throw new DOMException('대화방이 닫혔어요.', 'AbortError')
   const response = await fetch(import.meta.env.VITE_CHAT_API || 'https://map63-macaron-chat.digitalgray1.workers.dev', {
     method:'POST', signal:session.signal,
     headers:{'Content-Type':'application/json', ...(token ? {Authorization:'Bearer '+token} : {})},
