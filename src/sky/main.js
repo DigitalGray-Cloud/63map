@@ -1,4 +1,5 @@
 import './cursor.js'
+import { createSparkleTrail } from './sparkles.js'
 import { week, seoulDay } from './week.js'
 import { services } from './services.js'
 
@@ -10,6 +11,8 @@ const coords = document.querySelector('#coordinates')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const edit = new URLSearchParams(location.search).get('edit') === '1'
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
+const gameArt = document.querySelector('.game-art')
+const fairyTrail = createSparkleTrail('trail')
 let active, tapped, leaving = false
 let x = innerWidth * .7, y = innerHeight * .64, destX = x, destY = y, lastFlight = -3000
 
@@ -141,6 +144,7 @@ function displayTheme() {
   for (const button of picker.children) button.setAttribute('aria-pressed', String(button.dataset.day === key))
   clear()
   const theme = week[key]
+  gameArt.src = '/sky/superpower-v1/' + key + '.webp'
   document.body.dataset.day = key
   document.body.style.setProperty('--week-sky', theme.sky)
   document.body.style.setProperty('--week-ground', theme.ground)
@@ -204,13 +208,7 @@ function animate(t) {
   else {
     x += dx * .035
     y += (destY-y) * .035
-    if (Math.abs(dx) > 30 && Math.random() < .16) {
-      const dust = document.createElement('i')
-      dust.className = 'trail'
-      dust.style.cssText = `left:${x+w/2}px;top:${y+h*.75}px`
-      document.body.append(dust)
-      setTimeout(() => dust.remove(), 1200)
-    }
+    if (Math.hypot(dx, destY-y) > 18) fairyTrail(x+w/2, y+h*.75, t)
   }
   fairy.style.transform = `translate(${x}px,${y}px)`
   if (bubble.classList.contains('show')) {

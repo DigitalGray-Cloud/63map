@@ -1,3 +1,5 @@
+import { createSparkleTrail } from './sparkles.js'
+
 const FAIRY_SVG = `<svg width="48" height="48" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
   <ellipse cx="14" cy="22" rx="10" ry="6" fill="rgba(147,197,253,0.4)" stroke="#93C5FD" stroke-width="1" transform="rotate(-30 14 22)"/>
   <ellipse cx="34" cy="22" rx="10" ry="6" fill="rgba(147,197,253,0.4)" stroke="#93C5FD" stroke-width="1" transform="rotate(30 34 22)"/>
@@ -17,20 +19,18 @@ class FairyCursor{
     this.x=-100; this.y=-100; this.tx=-100; this.ty=-100; this.px=0; this.py=0; this.flip=false;
     this.off = innerWidth<820 || matchMedia('(prefers-reduced-motion: reduce)').matches;
     if(this.off){ this.el.style.display='none'; return; }
+    const mouseTrail = createSparkleTrail('dust');
     addEventListener('mousemove', e=>{
       this.tx=e.clientX+18; this.ty=e.clientY-24;
       if(e.clientX<this.px-2 && !this.flip){ this.el.classList.add('flipped'); this.flip=true; }
       else if(e.clientX>this.px+2 && this.flip){ this.el.classList.remove('flipped'); this.flip=false; }
-      if(Math.abs(e.clientX-this.px)+Math.abs(e.clientY-this.py)>14) this.dust();
+      mouseTrail(e.clientX, e.clientY, performance.now());
       this.px=e.clientX; this.py=e.clientY;
     });
     addEventListener('click', () => this.burst());
     const loop=()=>{ this.x+=(this.tx-this.x)*.18; this.y+=(this.ty-this.y)*.18; this.el.style.left=this.x+'px'; this.el.style.top=this.y+'px'; requestAnimationFrame(loop); };
     loop();
   }
-  dust(){ const d=document.createElement('div'); d.className='dust';
-    d.style.left=(this.x+30+(Math.random()*8-4))+'px'; d.style.top=(this.y+38+(Math.random()*8-4))+'px'; d.style.setProperty('--dx',(Math.random()*20-10)+'px');
-    document.body.appendChild(d); setTimeout(()=>d.remove(),900); }
   burst(){
     if(this.off) return;
     const svg=this.el.querySelector('svg'); svg.style.animation='fairy-spin .5s cubic-bezier(.34,1.56,.64,1)'; setTimeout(()=>svg.style.animation='',500);
