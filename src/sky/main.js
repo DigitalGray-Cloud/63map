@@ -1,6 +1,6 @@
 import './cursor.js'
 import { week, seoulDay } from './week.js'
-import { islands, services } from './services.js'
+import { services } from './services.js'
 
 const atlas = document.querySelector('#atlas')
 const fairy = document.querySelector('#fairy')
@@ -80,39 +80,26 @@ function addSign(stage, service) {
   }
 }
 
-function addIsland(island, page, artworks = services) {
+function addIsland(day, label, artworks) {
   const stage = document.createElement('section')
-  stage.className = island.weekday ? 'stage weekday-stage' : 'stage'
-  stage.setAttribute('aria-label', '하늘섬 ' + (page + 1))
+  stage.className = 'stage weekday-stage'
+  stage.setAttribute('aria-label', label)
   const picture = document.createElement('picture')
-  const source = document.createElement('source')
-  source.type = 'image/webp'
-  source.srcset = island.webp
   const img = new Image()
   img.className = 'map'
-  img.alt = (island.label || week.fri.label) + ' 작품 지도'
-  img.width = img.height = 1024
+  img.alt = label + ' 작품 지도'
   img.onload = () => {
     stage.classList.add('ready')
-    if (!page) document.querySelector('#loading').hidden = true
+    if (stage.isConnected) document.querySelector('#loading').hidden = true
   }
   img.onerror = () => {
-    if (source.isConnected) { source.remove(); img.src = island.png }
-    else document.querySelector('#loading').textContent = '지도 그림을 불러오지 못했어요'
+    if (stage.isConnected) document.querySelector('#loading').textContent = '지도 그림을 불러오지 못했어요'
   }
-  if (island.panorama) {
-    stage.classList.add('panoramic')
-    const wide = document.createElement('source')
-    wide.type = 'image/webp'
-    wide.media = '(min-aspect-ratio: 1/1)'
-    wide.srcset = island.panorama
-    picture.append(wide)
-  }
-  picture.append(source, img)
+  picture.append(img)
   stage.append(picture)
   atlas.append(stage)
-  img.src = island.png
-  for (const service of artworks.filter(s => (s.page ?? 0) === page)) addSign(stage, service)
+  img.src = '/sky/pastel-v1/' + day + '.webp'
+  for (const service of artworks) addSign(stage, service)
   for (let i = 0; i < 26; i++) {
     const spark = document.createElement('i')
     spark.className = 'spark'
@@ -122,7 +109,7 @@ function addIsland(island, page, artworks = services) {
   if (edit) stage.onclick = e => {
     const rect = stage.getBoundingClientRect()
     coords.hidden = false
-    coords.textContent = `섬 ${page+1} · x ${((e.clientX-rect.left)/rect.width*100).toFixed(2)} · y ${((e.clientY-rect.top)/rect.height*100).toFixed(2)}`
+    coords.textContent = `${label} · x ${((e.clientX-rect.left)/rect.width*100).toFixed(2)} · y ${((e.clientY-rect.top)/rect.height*100).toFixed(2)}`
   }
 }
 const picker = document.querySelector('#theme')
@@ -159,17 +146,11 @@ function displayTheme() {
   document.body.style.setProperty('--week-ground', theme.ground)
   atlas.replaceChildren()
   document.querySelector('#loading').hidden = false
-  let visible = services
-  if (theme.positions) {
-    visible = services.filter(service => theme.positions[service.sub]).map(service => {
-      const [px, py] = theme.positions[service.sub]
-      return { ...service, wide: null, x: (px - 227.5) / 345 * 100, y: py / 307 * 100 }
-    })
-    const image = '/sky/week/' + key + '.webp?v=2'
-    addIsland({ weekday: true, label: theme.label, webp: image, png: image }, 0, visible)
-  } else {
-    islands.forEach((island, page) => addIsland(island, page))
-  }
+  const visible = services.filter(service => theme.positions[service.sub]).map(service => {
+    const [px, py] = theme.positions[service.sub]
+    return { ...service, wide: null, x: (px - 227.5) / 345 * 100, y: py / 307 * 100 }
+  })
+  addIsland(key, theme.label, visible)
   const soonCount = visible.filter(service => service.soon).length
   document.querySelector('#count').textContent = '✦ 서비스 ' + (visible.length - soonCount + 1) + '개' + (soonCount ? ' · 준비 중 ' + soonCount + '곳' : '')
 }
