@@ -1,3 +1,4 @@
+import './chat.js'
 import './cursor.js'
 import { createSparkleTrail } from './sparkles.js'
 import { week, seoulDay } from './week.js'

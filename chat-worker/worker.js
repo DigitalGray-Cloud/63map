@@ -1,0 +1,57 @@
+const origins = new Set(['https://63map.com','https://www.63map.com','https://map63-database.web.app','https://map63-database.firebaseapp.com'])
+const encoder = new TextEncoder()
+const hex = buffer => Array.from(new Uint8Array(buffer), n => n.toString(16).padStart(2,'0')).join('')
+
+async function handle(request, env) {
+  if (request.method === 'OPTIONS') return new Response(null, {status:204})
+  if (request.method !== 'POST') return new Response(null, {status:405})
+  const body = await request.json().catch(() => null)
+  if (!body || typeof body !== 'object') return new Response(null,{status:400})
+  const {password, key} = JSON.parse(env.CHAT_CREDENTIALS)
+  const signer = await crypto.subtle.importKey('raw',encoder.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign','verify'])
+  const sign = async value => hex(await crypto.subtle.sign('HMAC',signer,encoder.encode(value)))
+  const now = Date.now()
+  if (body.action === 'login') {
+    const id = await sign(request.headers.get('CF-Connecting-IP') || 'local')
+    const limit = await env.DB.prepare('SELECT count FROM attempts WHERE id=? AND until>?').bind(id,now).first()
+    if (limit?.count >= 10) return new Response(null,{status:429})
+    if (typeof body.password !== 'string' || body.password.length>256 || !crypto.subtle.timingSafeEqual(encoder.encode(await sign(body.password)),encoder.encode(await sign(password)))) {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM attempts WHERE until<=?').bind(now),
+        env.DB.prepare('INSERT INTO attempts(id,count,until) VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET count=count+1').bind(id,now+300000)
+      ])
+      return new Response(null,{status:401})
+    }
+    const ticket = (now+8*3600000)+'.'+crypto.randomUUID()
+    return Response.json({token:ticket+'.'+await sign(ticket)})
+  }
+  const token = (request.headers.get('Authorization')||'').match(/^Bearer (\d{13}\.[0-9a-f-]{36})\.([0-9a-f]{64})$/)
+  if (!token || +token[1].split('.')[0] <= now || !await crypto.subtle.verify('HMAC',signer,Uint8Array.from(token[2].match(/../g),v=>parseInt(v,16)),encoder.encode(token[1]))) return new Response(null,{status:401})
+  if (body.action === 'send') {
+    const text = typeof body.text === 'string' ? body.text.trim() : ''
+    if (!['PC','MJ'].includes(body.sender) || !text || text.length>2000 || typeof body.id!=='string' || !/^[a-f0-9-]{36}$/.test(body.id)) return new Response(null,{status:400})
+    await env.DB.prepare('INSERT INTO messages(nonce,sender,text,at) VALUES(?,?,?,?) ON CONFLICT(nonce) DO NOTHING').bind(token[1]+':'+body.id,body.sender,text,now).run()
+    return Response.json({ok:true})
+  }
+  if (body.action !== 'list') return new Response(null,{status:400})
+  const cursor = body.after ?? body.before ?? 0
+  if (!Number.isSafeInteger(cursor) || cursor<0) return new Response(null,{status:400})
+  const query = body.after ? 'WHERE id>? ORDER BY id' : 'WHERE id<? ORDER BY id DESC'
+  const {results} = await env.DB.prepare('SELECT id,sender,text,at FROM messages '+query+' LIMIT 51').bind(cursor || Number.MAX_SAFE_INTEGER).all()
+  const items = results.slice(0,50)
+  return Response.json({items:body.after ? items : items.reverse(),more:results.length>50})
+}
+
+export default {
+  async fetch(request, env) {
+    const origin = request.headers.get('Origin')
+    if (origin && !origins.has(origin) && !(env.LOCAL_DEV==='1' && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))) return new Response(null,{status:403})
+    const res = await handle(request,env)
+    res.headers.set('Cache-Control','no-store')
+    if (origin) res.headers.set('Access-Control-Allow-Origin',origin)
+    res.headers.set('Vary','Origin')
+    res.headers.set('Access-Control-Allow-Headers','Content-Type, Authorization')
+    res.headers.set('Access-Control-Allow-Methods','POST, OPTIONS')
+    return res
+  }
+}
