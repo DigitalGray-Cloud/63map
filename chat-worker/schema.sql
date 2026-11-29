@@ -7,3 +7,8 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE TABLE IF NOT EXISTS attempts (id TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS attempts_expiry ON attempts(until);
+
+CREATE TABLE IF NOT EXISTS photos (
+  message_id INTEGER PRIMARY KEY REFERENCES messages(id),
+  jpeg TEXT NOT NULL
+);

@@ -29,15 +29,26 @@ async function handle(request, env) {
   if (!token || +token[1].split('.')[0] <= now || !await crypto.subtle.verify('HMAC',signer,Uint8Array.from(token[2].match(/../g),v=>parseInt(v,16)),encoder.encode('chat-30s:'+token[1]))) return new Response(null,{status:401})
   if (body.action === 'send') {
     const text = typeof body.text === 'string' ? body.text.trim() : ''
-    if (!['PC','MJ'].includes(body.sender) || !text || text.length>2000 || typeof body.id!=='string' || !/^[a-f0-9-]{36}$/.test(body.id)) return new Response(null,{status:400})
-    await env.DB.prepare('INSERT INTO messages(nonce,sender,text,at) VALUES(?,?,?,?) ON CONFLICT(nonce) DO NOTHING').bind(token[1]+':'+body.id,body.sender,text,now).run()
+    const photo = body.photo ?? ''
+    if (typeof photo !== 'string' || photo.length > 700000 || (photo && !/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(photo))) return new Response(null,{status:400})
+    if (!['PC','MJ'].includes(body.sender) || (!text && !photo) || text.length>2000 || typeof body.id!=='string' || !/^[a-f0-9-]{36}$/.test(body.id)) return new Response(null,{status:400})
+    const nonce = token[1]+':'+body.id
+    const insert = env.DB.prepare('INSERT INTO messages(nonce,sender,text,at) VALUES(?,?,?,?) ON CONFLICT(nonce) DO NOTHING').bind(nonce,body.sender,text,now)
+    if (photo) {
+      const attachment = env.DB.prepare('INSERT OR IGNORE INTO photos(message_id,jpeg) SELECT id,? FROM messages WHERE nonce=?').bind(photo,nonce)
+      await env.DB.batch([insert,attachment])
+    } else await insert.run()
     return Response.json({ok:true})
+  }
+  if (body.action === 'photo' && Number.isSafeInteger(body.id)) {
+    const row = await env.DB.prepare('SELECT jpeg FROM photos WHERE message_id=?').bind(body.id).first()
+    return row ? Response.json(row) : new Response(null,{status:404})
   }
   if (body.action !== 'list') return new Response(null,{status:400})
   const cursor = body.after ?? body.before ?? 0
   if (!Number.isSafeInteger(cursor) || cursor<0) return new Response(null,{status:400})
   const query = body.after ? 'WHERE id>? ORDER BY id' : 'WHERE id<? ORDER BY id DESC'
-  const {results} = await env.DB.prepare('SELECT id,sender,text,at FROM messages '+query+' LIMIT 51').bind(cursor || Number.MAX_SAFE_INTEGER).all()
+  const {results} = await env.DB.prepare('SELECT id,sender,text,at,EXISTS(SELECT 1 FROM photos WHERE message_id=messages.id) AS hasPhoto FROM messages '+query+' LIMIT 51').bind(cursor || Number.MAX_SAFE_INTEGER).all()
   const items = results.slice(0,50)
   return Response.json({items:body.after ? items : items.reverse(),more:results.length>50})
 }

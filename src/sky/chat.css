@@ -27,3 +27,6 @@
 #chat-status{margin:0;padding:0 16px 10px;color:#874660;font-size:13px}
 #chat-status:empty{display:none}
 @media(max-width:650px){#chat-key{top:calc(50% - 36vw)}}
+#chat-preview{display:flex;align-items:center;gap:8px;padding:4px 12px}
+#chat-preview img{max-width:72px;max-height:52px;border-radius:6px}
+.chat-photo{display:block;width:min(230px,80%);height:150px;object-fit:contain;background:#ffffff85;border-radius:12px}

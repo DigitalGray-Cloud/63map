@@ -39,7 +39,9 @@
       <label class="chat-who">보내는 사람 <select id="chat-sender"><option value="">선택하세요</option><option>PC</option><option>MJ</option></select></label>
       <div id="chat-scroll"><button id="chat-older" hidden>이전 대화 보기</button><div id="chat-messages"></div></div>
       <div id="chat-emojis" hidden aria-label="이모티콘 선택"></div>
-      <form id="chat-compose"><button type="button" id="chat-smile" aria-expanded="false" aria-controls="chat-emojis" aria-label="이모티콘">☺</button><textarea rows="1" maxlength="2000" aria-label="메시지" placeholder="메시지 입력"></textarea><button>전송</button></form>
+      <div id="chat-preview" hidden><img alt="첨부할 사진"><button type="button" aria-label="사진 첨부 취소">×</button></div>
+      <input type="file" id="chat-file" accept="image/*" hidden>
+      <form id="chat-compose"><button type="button" id="chat-attach" aria-label="사진 첨부">📷</button><button type="button" id="chat-smile" aria-expanded="false" aria-controls="chat-emojis" aria-label="이모티콘">☺</button><textarea rows="1" maxlength="2000" aria-label="메시지" placeholder="메시지 입력"></textarea><button>전송</button></form>
     </section>
     <p id="chat-status" role="status"></p>
   </dialog>

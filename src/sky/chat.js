@@ -9,6 +9,10 @@ const compose = $('#chat-compose')
 const draft = compose.querySelector('textarea')
 const emojiTray = $('#chat-emojis')
 const smile = $('#chat-smile')
+const attach = $('#chat-attach')
+const fileInput = $('#chat-file')
+const preview = $('#chat-preview')
+let photo = '', preparing = false
 const older = $('#chat-older')
 const scroll = $('#chat-scroll')
 const status = $('#chat-status')
@@ -20,17 +24,21 @@ let session, token, timer, first, last, lastDay, retry
 const roomLifetime = 30_000
 let closeTimer, closesAt
 let reading = false
+let tapCount = 0
 let lastTap = -Infinity
 $('#chat-key').onclick = () => {
   const now = performance.now()
-  if (now-lastTap < 480) {
+  tapCount = now-lastTap <= 550 ? tapCount+1 : 1
+  lastTap = now
+  if (tapCount===5) {
+    tapCount=0
     lastTap = -Infinity
     session = new AbortController()
     room.showModal()
     closesAt = Date.now() + roomLifetime
     closeTimer = setTimeout(() => room.close(), roomLifetime)
     login.elements.password.focus()
-  } else lastTap = now
+  }
 }
 function closeIfExpired() {
   if (room.open && Date.now() >= closesAt) room.close()
@@ -47,6 +55,8 @@ room.onclose = () => {
   token = retry = null
   first = last = 0
   lastDay = ''
+  photoObserver.disconnect()
+  clearPhoto()
   messages.replaceChildren()
   login.reset()
   login.hidden = false
@@ -96,6 +106,20 @@ function element(tag, text, cls) {
   if (cls) el.className = cls
   return el
 }
+const photoObserver = new IntersectionObserver(entries => {
+  for (const {target,isIntersecting} of entries) {
+    if (!isIntersecting || target.dataset.loading) continue
+    target.dataset.loading='1'
+    api('photo',{id:Number(target.dataset.id)}).then(({jpeg})=>{
+      if (target.isConnected) target.src='data:image/jpeg;base64,'+jpeg
+      photoObserver.unobserve(target)
+    }).catch(error=>{
+      delete target.dataset.loading
+      errorMessage(error)
+    })
+  }
+},{root:scroll,rootMargin:'120px'})
+
 function draw(items, previousDay) {
   const fragment = document.createDocumentFragment()
   for (const item of items) {
@@ -107,7 +131,17 @@ function draw(items, previousDay) {
     const stamp = element('time',time.format(item.at))
     stamp.dateTime = new Date(item.at).toISOString()
     stamp.title = day+' '+stamp.textContent
-    row.append(element('b',item.sender),element('p',item.text),stamp)
+    row.append(element('b',item.sender))
+    if (item.hasPhoto) {
+      const img = document.createElement('img')
+      img.alt = item.sender+'의 사진'
+      img.className = 'chat-photo'
+      img.dataset.id = item.id
+      row.append(img)
+      photoObserver.observe(img)
+    }
+    if (item.text) row.append(element('p',item.text))
+    row.append(stamp)
     fragment.append(row)
   }
   return fragment
@@ -154,8 +188,58 @@ function setEmoji(open) {
 }
 sender.onchange = () => {
   panel.dataset.sender=sender.value
-  draft.disabled=smile.disabled=compose.lastElementChild.disabled=!sender.value
+  attach.disabled=draft.disabled=smile.disabled=compose.lastElementChild.disabled=!sender.value
   if (sender.value) draft.focus()
+}
+function clearPhoto() {
+  fileInput.value=''
+  preparing=false
+  photo=''
+  preview.hidden=true
+  preview.querySelector('img').removeAttribute('src')
+}
+preview.querySelector('button').onclick=clearPhoto
+attach.onclick=()=>fileInput.click()
+fileInput.onchange=async () => {
+  const file=fileInput.files[0]
+  if (!file) return
+  const current=session
+  preparing=true
+  let url
+  try {
+    if (file.size>25*1024*1024) throw new Error('25MB 이하 사진을 선택해 주세요.')
+    url=URL.createObjectURL(file)
+    const img=new Image()
+    img.src=url
+    await img.decode()
+    if (current.signal.aborted || fileInput.files[0]!==file) return
+    const scale=Math.min(1,1600/Math.max(img.width,img.height))
+    const canvas=document.createElement('canvas')
+    canvas.width=Math.max(1,Math.round(img.width*scale))
+    canvas.height=Math.max(1,Math.round(img.height*scale))
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='#fff'
+    ctx.fillRect(0,0,canvas.width,canvas.height)
+    ctx.drawImage(img,0,0,canvas.width,canvas.height)
+    let data=canvas.toDataURL('image/jpeg',.84)
+    for (const quality of [.68,.5,.32]) {
+      if (data.length<=700000) break
+      data=canvas.toDataURL('image/jpeg',quality)
+    }
+    if (data.length>700000) throw new Error('더 작은 사진을 선택해 주세요.')
+    photo=data.split(',')[1]
+    preview.querySelector('img').src=data
+    preview.hidden=false
+    status.textContent=''
+  } catch(error) {
+    if (!current.signal.aborted && fileInput.files[0]===file) {
+      clearPhoto()
+      status.textContent=error.name==='EncodingError' ? '이 사진을 읽을 수 없어요. JPG 또는 PNG 사진을 선택해 주세요.' : error.message
+    }
+  } finally {
+    if (url) URL.revokeObjectURL(url)
+    if (!current.signal.aborted && fileInput.files[0]===file) preparing=false
+  }
 }
 smile.onclick = () => setEmoji(emojiTray.hidden)
 for (const emoji of ['😊','😂','🥰','😍','🥹','😎','🤭','😭','💜','🩷','👍','👏','🎉','✨','🧚','🪽']) {
@@ -178,13 +262,15 @@ draft.onkeydown = event => {
 compose.onsubmit = async event => {
   event.preventDefault()
   const text=draft.value.trim()
-  if (!text || !sender.value || draft.readOnly) return
-  if (!retry || retry.text!==text || retry.sender!==sender.value) retry={id:crypto.randomUUID(),sender:sender.value,text}
+  if ((!text && !photo) || preparing || !sender.value || draft.readOnly) return
+  if (!retry || retry.text!==text || retry.sender!==sender.value || retry.photo!==photo) retry={id:crypto.randomUUID(),sender:sender.value,text,photo}
   draft.readOnly=true
-  sender.disabled=smile.disabled=compose.lastElementChild.disabled=true
+  preview.querySelector('button').disabled=true
+  attach.disabled=sender.disabled=smile.disabled=compose.lastElementChild.disabled=true
   setEmoji(false)
   try {
     await api('send',retry)
+    clearPhoto()
     draft.value=''
     retry=null
     status.textContent=''
@@ -192,6 +278,7 @@ compose.onsubmit = async event => {
     sync()
   } catch(e) {errorMessage(e)}
   finally {
+    preview.querySelector('button').disabled=false
     draft.readOnly=sender.disabled=false
     sender.onchange()
   }
