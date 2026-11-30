@@ -1,6 +1,15 @@
 #chat-key{position:fixed;z-index:5;top:24%;left:50%;transform:translate(-50%,-50%);width:clamp(44px,5vw,64px);height:44px;padding:0;border:0;background:none;cursor:pointer;touch-action:manipulation}
 #chat-key:disabled{cursor:default;opacity:1;pointer-events:none}
 #chat-key img{display:block;width:100%;height:auto;filter:drop-shadow(0 2px 3px #55416a60)}
+@media (orientation:landscape) and (any-pointer:coarse){
+  #chat-key:enabled{
+    top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+    z-index:10;width:80px;height:56px;display:grid;place-items:center;
+  }
+  #chat-key:enabled img{
+    width:64px;filter:drop-shadow(0 1px 1px white) drop-shadow(0 2px 2px #463355b3);
+  }
+}
 #chat-room{width:min(400px,94vw);padding:0;border:1px solid #d2bcd3;border-radius:20px;background:#fffaf7;color:#43354d;font:15px var(--site-font);box-shadow:0 16px 64px #40264a48}
 #chat-room::backdrop{background:#35294750}
 #chat-room [hidden]{display:none!important}
