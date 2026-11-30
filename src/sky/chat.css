@@ -1,4 +1,5 @@
 #chat-key{position:fixed;z-index:5;top:24%;left:50%;transform:translate(-50%,-50%);width:clamp(44px,5vw,64px);height:44px;padding:0;border:0;background:none;cursor:pointer;touch-action:manipulation}
+#chat-key:disabled{cursor:default;opacity:1;pointer-events:none}
 #chat-key img{display:block;width:100%;height:auto;filter:drop-shadow(0 2px 3px #55416a60)}
 #chat-room{width:min(400px,94vw);padding:0;border:1px solid #d2bcd3;border-radius:20px;background:#fffaf7;color:#43354d;font:15px var(--site-font);box-shadow:0 16px 64px #40264a48}
 #chat-room::backdrop{background:#35294750}
@@ -28,7 +29,7 @@
 #chat-emojis button{background:transparent;padding:4px}
 #chat-status{margin:0;padding:0 16px 10px;color:#874660;font-size:13px}
 #chat-status:empty{display:none}
-@media(max-width:650px){#chat-key{top:calc(50% - 36vw)}}
+@media(max-width:650px) and (orientation:portrait){#chat-key{top:calc(50% - 36vw)}}
 #chat-preview{display:flex;align-items:center;gap:8px;padding:4px 12px}
 #chat-preview img{max-width:72px;max-height:52px;border-radius:6px}
 .chat-photo{display:block;width:min(230px,80%);height:150px;object-fit:contain;background:#ffffff85;border-radius:12px}

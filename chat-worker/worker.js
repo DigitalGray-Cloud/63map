@@ -13,15 +13,24 @@ async function handle(request, env) {
   const now = Date.now()
   if (body.action === 'login') {
     const id = await sign(request.headers.get('CF-Connecting-IP') || 'local')
-    const limit = await env.DB.prepare('SELECT count FROM attempts WHERE id=? AND until>?').bind(id,now).first()
-    if (limit?.count >= 10) return new Response(null,{status:429})
+    const locked = () => new Response(null,{status:429})
     if (typeof body.password !== 'string' || body.password.length>256 || !crypto.subtle.timingSafeEqual(encoder.encode(await sign(body.password)),encoder.encode(await sign(password)))) {
-      await env.DB.batch([
-        env.DB.prepare('DELETE FROM attempts WHERE until<=?').bind(now),
-        env.DB.prepare('INSERT INTO attempts(id,count,until) VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET count=count+1').bind(id,now+300000)
-      ])
-      return new Response(null,{status:401})
+      // An unlocked counter has until=0. The tenth failure starts a fixed lock.
+      const row = await env.DB.prepare(`
+        INSERT INTO attempts(id,count,until) VALUES(?1,1,0)
+        ON CONFLICT(id) DO UPDATE SET
+          count = CASE WHEN until>0 AND until<=?2 THEN 1 ELSE count+1 END,
+          until = CASE WHEN count>=9 AND (until=0 OR until>?2) THEN ?3 ELSE 0 END
+        WHERE count<10 OR until<=?2
+        RETURNING count
+      `).bind(id,now,now+30*60_000).first()
+      return !row || row.count>=10 ? locked() : new Response(null,{status:401})
     }
+    const [state] = await env.DB.batch([
+      env.DB.prepare('SELECT count FROM attempts WHERE id=? AND count>=10 AND until>?').bind(id,now),
+      env.DB.prepare('DELETE FROM attempts WHERE id=? AND (count<10 OR until<=?)').bind(id,now)
+    ])
+    if (state.results.length) return locked()
     const ticket = (now+30_000)+'.'+crypto.randomUUID()
     return Response.json({token:ticket+'.'+await sign('chat-30s:'+ticket)})
   }

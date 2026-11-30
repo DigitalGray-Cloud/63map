@@ -26,19 +26,24 @@ let closeTimer, closesAt
 let reading = false
 let tapCount = 0
 let lastTap = -Infinity
+const shortcut = /^\/pc\/?$/.test(location.pathname)
+if (!shortcut) $('#chat-key').disabled = true
+const phoneLandscape = matchMedia('(orientation: landscape) and (max-height: 600px) and (pointer: coarse)')
 $('#chat-key').onclick = () => {
-  const now = performance.now()
-  tapCount = now-lastTap <= 550 ? tapCount+1 : 1
-  lastTap = now
-  if (tapCount===5) {
+  if (!shortcut) return
+  if (!phoneLandscape.matches) {
+    if (matchMedia('(pointer: coarse)').matches) return
+    const now = performance.now()
+    tapCount = now-lastTap <= 550 ? tapCount+1 : 1
+    lastTap = now
+    if (tapCount < 5) return
     tapCount=0
-    lastTap = -Infinity
-    session = new AbortController()
-    room.showModal()
-    closesAt = Date.now() + roomLifetime
-    closeTimer = setTimeout(() => room.close(), roomLifetime)
-    login.elements.password.focus()
   }
+  session = new AbortController()
+  room.showModal()
+  closesAt = Date.now() + roomLifetime
+  closeTimer = setTimeout(() => room.close(), roomLifetime)
+  login.elements.password.focus()
 }
 function closeIfExpired() {
   if (room.open && Date.now() >= closesAt) room.close()
@@ -78,7 +83,7 @@ async function api(action, data = {}) {
     body:JSON.stringify({action,...data})
   })
   if (response.status===401 && action!=='login') { room.close(); throw new Error('세션이 만료됐어요.') }
-  if (!response.ok) throw new Error(response.status===401 ? '비밀번호를 확인해 주세요.' : response.status===429 ? '5분 뒤 다시 시도해 주세요.' : '연결을 확인하고 다시 시도해 주세요.')
+  if (!response.ok) throw new Error(response.status===401 ? '비밀번호를 확인해 주세요.' : response.status===429 ? '30분 뒤 다시 시도해 주세요.' : '연결을 확인하고 다시 시도해 주세요.')
   return response.json()
 }
 function errorMessage(error) {
