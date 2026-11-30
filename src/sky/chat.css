@@ -41,4 +41,15 @@
 @media(max-width:650px) and (orientation:portrait){#chat-key{top:calc(50% - 36vw)}}
 #chat-preview{display:flex;align-items:center;gap:8px;padding:4px 12px}
 #chat-preview img{max-width:72px;max-height:52px;border-radius:6px}
-.chat-photo{display:block;width:min(230px,80%);height:150px;object-fit:contain;background:#ffffff85;border-radius:12px}
+#chat-room .photo-thumb{width:min(230px,80%);padding:0;background:transparent;cursor:zoom-in}
+.chat-photo{display:block;width:100%;height:150px;object-fit:contain;background:#ffffff85;border-radius:12px}
+
+#photo-viewer{width:min(94vw,960px);height:min(90dvh,780px);padding:0;border:0;border-radius:14px;background:#211d28;color:white}
+#photo-viewer[open]{display:flex;flex-direction:column}
+#photo-viewer::backdrop{background:#15111add}
+.photo-tools{display:flex;align-items:center;justify-content:flex-end;gap:6px;padding:4px 8px}
+.photo-tools button{width:44px;height:44px;background:transparent;color:inherit;border:0;font:24px sans-serif;cursor:pointer}
+.photo-tools button:disabled{opacity:.35}
+.photo-tools output{min-width:4ch;text-align:center}
+.photo-viewport{flex:1;min-height:0;overflow:auto;display:flex;overscroll-behavior:contain}
+.photo-viewport img{margin:auto;flex:none;height:auto;align-self:flex-start}

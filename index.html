@@ -45,6 +45,10 @@
     </section>
     <p id="chat-status" role="status"></p>
   </dialog>
+  <dialog id="photo-viewer" aria-label="게시판 사진">
+    <div class="photo-tools"><button type="button" data-smaller aria-label="사진 축소">−</button><output>100%</output><button type="button" data-larger aria-label="사진 확대">+</button><button type="button" data-dismiss aria-label="사진 닫기" autofocus>×</button></div>
+    <div class="photo-viewport"><img alt=""></div>
+  </dialog>
   <div id="loading" role="status">✦ 지도를 펼치는 중</div>
   <div id="fairy"><picture><source srcset="/sky/fairy.webp" type="image/webp"><img src="/sky/fairy.png" alt=""></picture></div>
   <aside id="bubble" role="status"><b></b><span></span><em></em></aside>

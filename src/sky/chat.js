@@ -62,6 +62,7 @@ room.onclose = () => {
   token = retry = null
   first = last = 0
   lastDay = ''
+  if (viewer.open) viewer.close()
   photoObserver.disconnect()
   clearPhoto()
   messages.replaceChildren()
@@ -140,6 +141,37 @@ const photoObserver = new IntersectionObserver(entries => {
   }
 },{root:scroll,rootMargin:'120px'})
 
+const viewer = $('#photo-viewer')
+const viewport = viewer.querySelector('.photo-viewport')
+const fullPhoto = viewport.querySelector('img')
+const smaller = viewer.querySelector('[data-smaller]')
+const larger = viewer.querySelector('[data-larger]')
+let zoom = 1
+function sizePhoto() {
+  if (!viewer.open || !fullPhoto.naturalWidth) return
+  const fitWidth = Math.min(viewport.clientWidth, viewport.clientHeight * fullPhoto.naturalWidth / fullPhoto.naturalHeight)
+  fullPhoto.style.width = Math.floor(fitWidth * zoom) + 'px'
+  viewer.querySelector('output').textContent = Math.round(zoom*100) + '%'
+  smaller.disabled = zoom <= 1
+  larger.disabled = zoom >= 4
+}
+new ResizeObserver(sizePhoto).observe(viewport)
+fullPhoto.onload = sizePhoto
+smaller.onclick = () => { zoom /= 2; sizePhoto() }
+larger.onclick = () => { zoom *= 2; sizePhoto() }
+viewer.querySelector('[data-dismiss]').onclick = () => viewer.close()
+viewer.onclose = () => { fullPhoto.removeAttribute('src'); fullPhoto.alt='' }
+function openPhoto(img) {
+  closeIfExpired()
+  if (!room.open || !token || !img.naturalWidth) return
+  zoom = 1
+  fullPhoto.alt = img.alt
+  fullPhoto.src = img.src
+  viewer.showModal()
+  viewport.scrollTo(0,0)
+  sizePhoto()
+}
+
 function draw(items, previousDay) {
   const fragment = document.createDocumentFragment()
   for (const item of items) {
@@ -157,7 +189,14 @@ function draw(items, previousDay) {
       img.alt = item.sender+'의 사진'
       img.className = 'chat-photo'
       img.dataset.id = item.id
-      row.append(img)
+      const button = element('button','','photo-thumb')
+      button.type = 'button'
+      button.disabled = true
+      button.setAttribute('aria-label',img.alt+' 크게 보기')
+      img.onload = () => { button.disabled = false }
+      button.onclick = () => openPhoto(img)
+      button.append(img)
+      row.append(button)
       photoObserver.observe(img)
     }
     if (item.text) row.append(element('p',item.text))
