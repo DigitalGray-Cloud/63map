@@ -32,13 +32,10 @@ let tapCount = 0
 let lastTap = -Infinity
 const shortcut = /^\/pc\/?$/.test(location.pathname)
 if (!shortcut) $('#chat-key').disabled = true
-const landscape = matchMedia('(orientation: landscape)')
 $('#chat-key').onclick = event => {
   if (!shortcut) return
   const touch = event.pointerType ? event.pointerType === 'touch' : matchMedia('(pointer: coarse)').matches
-  if (touch) {
-    if (!landscape.matches) return
-  } else {
+  if (!touch) {
     const now = performance.now()
     tapCount = now-lastTap <= 550 ? tapCount+1 : 1
     lastTap = now
