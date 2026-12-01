@@ -5,6 +5,9 @@ const room = $('#chat-room')
 const login = $('#chat-login')
 const panel = $('#chat-panel')
 const sender = $('#chat-sender')
+const mail = $('#chat-mail')
+const mailRequests = new Map()
+let mailPending = false
 const compose = $('#chat-compose')
 const draft = compose.querySelector('textarea')
 const emojiTray = $('#chat-emojis')
@@ -125,6 +128,8 @@ async function api(action, data = {}) {
     body:JSON.stringify({action,...data})
   })
   if (response.status===401 && action!=='login') { room.close(); throw new Error('세션이 만료됐어요.') }
+  if (action==='mail' && response.status===503) throw new Error('메일 발송 설정이 필요해요.')
+  if (action==='mail' && response.status===502) throw new Error('메일 발송 접수를 확인하지 못했어요. 다시 시도해 주세요.')
   if (!response.ok) throw new Error(response.status===401 ? '비밀번호를 확인해 주세요.' : response.status===429 ? '30분 뒤 다시 시도해 주세요.' : '연결을 확인하고 다시 시도해 주세요.')
   return response.json()
 }
@@ -290,7 +295,26 @@ function setEmoji(open) {
   emojiTray.hidden=!open
   smile.setAttribute('aria-expanded',String(open))
 }
+mail.onclick = async () => {
+  const role = sender.value
+  if (!role || mailPending) return
+  const current = session
+  if (!mailRequests.has(role)) mailRequests.set(role,crypto.randomUUID())
+  mailPending = mail.disabled = true
+  status.textContent = '메일 전송 중…'
+  try {
+    const {recipient} = await api('mail',{sender:role,id:mailRequests.get(role)})
+    mailRequests.delete(role)
+    if (room.open && current===session) status.textContent = recipient+' 발송 접수 완료'
+  } catch (error) {
+    if (current===session) errorMessage(error)
+  } finally {
+    mailPending = false
+    mail.disabled = !sender.value
+  }
+}
 sender.onchange = () => {
+  mail.disabled = !sender.value || mailPending
   panel.dataset.sender=sender.value
   attach.disabled=draft.disabled=smile.disabled=compose.lastElementChild.disabled=!sender.value
   if (sender.value) draft.focus()

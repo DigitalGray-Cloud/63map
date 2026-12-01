@@ -1,3 +1,5 @@
+import { sendNotice } from './notice-mail.js'
+
 const origins = new Set(['https://63map.com','https://www.63map.com','https://map63-database.web.app','https://map63-database.firebaseapp.com'])
 const encoder = new TextEncoder()
 const hex = buffer => Array.from(new Uint8Array(buffer), n => n.toString(16).padStart(2,'0')).join('')
@@ -41,6 +43,7 @@ async function handle(request, env) {
   if (!token || +token[1].split('.')[0] <= now || !await crypto.subtle.verify('HMAC',signer,Uint8Array.from(token[2].match(/../g),v=>parseInt(v,16)),encoder.encode('chat-idle:'+token[1]))) return new Response(null,{status:401})
   const sessionId = token[1].split('.')[1]
   if (body.action === 'activity') return issueToken(sessionId)
+  if (body.action === 'mail') return sendNotice(env,body)
   if (body.action === 'send') {
     const text = typeof body.text === 'string' ? body.text.trim() : ''
     const photo = body.photo ?? ''
