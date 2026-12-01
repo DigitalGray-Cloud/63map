@@ -21,7 +21,8 @@ const zone = {timeZone:'Asia/Seoul'}
 const date = new Intl.DateTimeFormat('ko-KR',{...zone,year:'numeric',month:'long',day:'numeric',weekday:'short'})
 const time = new Intl.DateTimeFormat('ko-KR',{...zone,hour:'numeric',minute:'2-digit'})
 let session, token, timer, first, last, lastDay, retry
-const roomLifetime = 30_000
+const roomLifetime = 60_000
+let renewalTimer, lastRenewed, renewing = false
 let closeTimer, closesAt
 let reading = false
 let tapCount = 0
@@ -44,8 +45,43 @@ $('#chat-key').onclick = event => {
   session = new AbortController()
   room.showModal()
   closesAt = Date.now() + roomLifetime
-  closeTimer = setTimeout(() => room.close(), roomLifetime)
+  closeTimer = setTimeout(checkIdleTimer, roomLifetime)
   login.elements.password.focus()
+}
+function checkIdleTimer() {
+  if (!room.open) return
+  const remaining = closesAt-Date.now()
+  if (remaining <= 0) room.close()
+  else closeTimer = setTimeout(checkIdleTimer, remaining)
+}
+function scheduleRenewal() {
+  if (!token || renewing || renewalTimer) return
+  renewalTimer = setTimeout(renew, Math.max(0, lastRenewed + 5000 - Date.now()))
+}
+async function renew() {
+  renewalTimer = null
+  const current = session
+  const activityDeadline = closesAt
+  renewing = true
+  let retry = false
+  lastRenewed = Date.now()
+  try {
+    const result = await api('activity')
+    if (current === session && room.open) token = result.token
+  } catch (error) { retry = error.name !== 'AbortError' }
+  finally {
+    if (current === session && !current.signal.aborted) {
+      renewing = false
+      if (room.open && (retry || closesAt > activityDeadline)) scheduleRenewal()
+    }
+  }
+}
+function recordActivity(event) {
+  if (!event.isTrusted || !room.open || document.hidden) return
+  closeIfExpired()
+  if (!room.open) return
+  closesAt = Date.now() + roomLifetime
+  scheduleRenewal()
 }
 function closeIfExpired() {
   if (room.open && Date.now() >= closesAt) room.close()
@@ -55,6 +91,9 @@ window.addEventListener('pageshow', closeIfExpired)
 window.addEventListener('focus', closeIfExpired)
 room.querySelector('[data-close]').onclick = () => room.close()
 room.onclose = () => {
+  clearTimeout(renewalTimer)
+  renewalTimer = null
+  renewing = false
   clearTimeout(closeTimer)
   session.abort()
   clearTimeout(timer)
@@ -109,6 +148,7 @@ login.onsubmit = async event => {
   try {
     const result = await api('login',{password:login.elements.password.value})
     token = result.token
+    lastRenewed = Date.now()
     login.reset()
     login.hidden = true
     panel.hidden = false
@@ -142,6 +182,11 @@ const photoObserver = new IntersectionObserver(entries => {
 },{root:scroll,rootMargin:'120px'})
 
 const viewer = $('#photo-viewer')
+for (const surface of [room,viewer]) {
+  for (const type of ['pointermove','pointerdown','touchmove','keydown','input','wheel','click']) {
+    surface.addEventListener(type, recordActivity, {capture:true, passive:true})
+  }
+}
 const viewport = viewer.querySelector('.photo-viewport')
 const fullPhoto = viewport.querySelector('img')
 const smaller = viewer.querySelector('[data-smaller]')

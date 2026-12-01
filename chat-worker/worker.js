@@ -11,6 +11,10 @@ async function handle(request, env) {
   const signer = await crypto.subtle.importKey('raw',encoder.encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign','verify'])
   const sign = async value => hex(await crypto.subtle.sign('HMAC',signer,encoder.encode(value)))
   const now = Date.now()
+  async function issueToken(sessionId) {
+    const ticket = (now+60_000)+'.'+sessionId
+    return Response.json({token:ticket+'.'+await sign('chat-idle:'+ticket)})
+  }
   if (body.action === 'login') {
     const id = await sign(request.headers.get('CF-Connecting-IP') || 'local')
     const locked = () => new Response(null,{status:429})
@@ -31,17 +35,18 @@ async function handle(request, env) {
       env.DB.prepare('DELETE FROM attempts WHERE id=? AND (count<10 OR until<=?)').bind(id,now)
     ])
     if (state.results.length) return locked()
-    const ticket = (now+30_000)+'.'+crypto.randomUUID()
-    return Response.json({token:ticket+'.'+await sign('chat-30s:'+ticket)})
+    return issueToken(crypto.randomUUID())
   }
   const token = (request.headers.get('Authorization')||'').match(/^Bearer (\d{13}\.[0-9a-f-]{36})\.([0-9a-f]{64})$/)
-  if (!token || +token[1].split('.')[0] <= now || !await crypto.subtle.verify('HMAC',signer,Uint8Array.from(token[2].match(/../g),v=>parseInt(v,16)),encoder.encode('chat-30s:'+token[1]))) return new Response(null,{status:401})
+  if (!token || +token[1].split('.')[0] <= now || !await crypto.subtle.verify('HMAC',signer,Uint8Array.from(token[2].match(/../g),v=>parseInt(v,16)),encoder.encode('chat-idle:'+token[1]))) return new Response(null,{status:401})
+  const sessionId = token[1].split('.')[1]
+  if (body.action === 'activity') return issueToken(sessionId)
   if (body.action === 'send') {
     const text = typeof body.text === 'string' ? body.text.trim() : ''
     const photo = body.photo ?? ''
     if (typeof photo !== 'string' || photo.length > 700000 || (photo && !/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(photo))) return new Response(null,{status:400})
     if (!['PC','MJ'].includes(body.sender) || (!text && !photo) || text.length>2000 || typeof body.id!=='string' || !/^[a-f0-9-]{36}$/.test(body.id)) return new Response(null,{status:400})
-    const nonce = token[1]+':'+body.id
+    const nonce = sessionId+':'+body.id
     const insert = env.DB.prepare('INSERT INTO messages(nonce,sender,text,at) VALUES(?,?,?,?) ON CONFLICT(nonce) DO NOTHING').bind(nonce,body.sender,text,now)
     if (photo) {
       const attachment = env.DB.prepare('INSERT OR IGNORE INTO photos(message_id,jpeg) SELECT id,? FROM messages WHERE nonce=?').bind(photo,nonce)
