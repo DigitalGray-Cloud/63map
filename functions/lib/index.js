@@ -37,15 +37,16 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.commentDelete = exports.commentCreate = exports.opinionEdit = exports.opinionDelete = exports.opinionCreate = exports.manualSync = exports.scheduledSync = exports.trackVisit = exports.manualRestaurantRanking = exports.scheduledRestaurantRanking = exports.restaurantActionApi = exports.restaurantAction = void 0;
-const admin = __importStar(require("firebase-admin"));
+const app_1 = require("firebase-admin/app");
+const firestore_1 = require("firebase-admin/firestore");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
 const https_1 = require("firebase-functions/v2/https");
 const params_1 = require("firebase-functions/params");
 const bcrypt = __importStar(require("bcryptjs"));
 const axios_1 = __importDefault(require("axios"));
 const crypto_1 = require("crypto");
-admin.initializeApp();
-const db = admin.firestore();
+(0, app_1.initializeApp)();
+const db = (0, firestore_1.getFirestore)();
 const SEARCH_POINTS = [
     { lat: 37.5208, lng: 126.9401 },
     { lat: 37.5240, lng: 126.9401 },
@@ -188,7 +189,7 @@ async function syncAllPlaces() {
                 lng,
                 distance: calcDistance(lat, lng),
                 isCustom: false,
-                updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+                updatedAt: firestore_1.FieldValue.serverTimestamp(),
             };
             if (place.placeType === 'restaurant') {
                 data.mainCategory = normalizeMainCategory(place.category_name);
@@ -258,7 +259,7 @@ async function recordRestaurantAction(params) {
         if (existingAction.exists) {
             return { duplicate: true, stats: current };
         }
-        const now = admin.firestore.FieldValue.serverTimestamp();
+        const now = firestore_1.FieldValue.serverTimestamp();
         tx.create(actionRef, {
             restaurant_id: params.restaurantId,
             user_hash: params.userHash,
@@ -347,7 +348,7 @@ async function refreshRestaurantRankings() {
         return { id, score: row.want + row.visited * 3, visited: row.visited, want: row.want };
     })
         .sort((a, b) => b.score - a.score || b.visited - a.visited || b.want - a.want || a.id.localeCompare(b.id));
-    const now = admin.firestore.FieldValue.serverTimestamp();
+    const now = firestore_1.FieldValue.serverTimestamp();
     for (let i = 0; i < ranked.length; i += 450) {
         const batch = db.batch();
         ranked.slice(i, i + 450).forEach((item, localIndex) => {
@@ -490,8 +491,8 @@ exports.opinionCreate = (0, https_1.onCall)(callOpts(), async (req) => {
         content: content.trim(),
         password: hash,
         hashed: 'bcrypt',
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        createdAt: firestore_1.FieldValue.serverTimestamp(),
+        updatedAt: firestore_1.FieldValue.serverTimestamp(),
         isDeleted: false,
         editHistory: [],
     });
@@ -510,7 +511,7 @@ exports.opinionDelete = (0, https_1.onCall)(callOpts(), async (req) => {
         throw new https_1.HttpsError('permission-denied', 'wrong password');
     await snap.ref.update({
         isDeleted: true,
-        deletedAt: admin.firestore.FieldValue.serverTimestamp(),
+        deletedAt: firestore_1.FieldValue.serverTimestamp(),
         deletedByMaster: masterCode.value() ? password === masterCode.value() : false,
     });
     return { success: true };
@@ -528,9 +529,9 @@ exports.opinionEdit = (0, https_1.onCall)(callOpts(), async (req) => {
         throw new https_1.HttpsError('permission-denied', 'wrong password');
     await snap.ref.update({
         content: content.trim(),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: firestore_1.FieldValue.serverTimestamp(),
         editedByMaster: masterCode.value() ? password === masterCode.value() : false,
-        editHistory: admin.firestore.FieldValue.arrayUnion({ content: data.content, editedAt: new Date().toISOString() }),
+        editHistory: firestore_1.FieldValue.arrayUnion({ content: data.content, editedAt: new Date().toISOString() }),
     });
     return { success: true };
 });
@@ -544,7 +545,7 @@ exports.commentCreate = (0, https_1.onCall)(callOpts(), async (req) => {
         content: content.trim(),
         password: hash,
         hashed: 'bcrypt',
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        createdAt: firestore_1.FieldValue.serverTimestamp(),
         isDeleted: false,
     });
     return { id: ref.id };
@@ -562,7 +563,7 @@ exports.commentDelete = (0, https_1.onCall)(callOpts(), async (req) => {
         throw new https_1.HttpsError('permission-denied', 'wrong password');
     await snap.ref.update({
         isDeleted: true,
-        deletedAt: admin.firestore.FieldValue.serverTimestamp(),
+        deletedAt: firestore_1.FieldValue.serverTimestamp(),
         deletedByMaster: masterCode.value() ? password === masterCode.value() : false,
     });
     return { success: true };

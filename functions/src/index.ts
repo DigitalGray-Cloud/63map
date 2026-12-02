@@ -1,4 +1,5 @@
-import * as admin from 'firebase-admin'
+import { initializeApp } from 'firebase-admin/app'
+import { getFirestore, FieldValue, type Timestamp } from 'firebase-admin/firestore'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https'
 import { defineSecret } from 'firebase-functions/params'
@@ -6,8 +7,8 @@ import * as bcrypt from 'bcryptjs'
 import axios from 'axios'
 import { createHash } from 'crypto'
 
-admin.initializeApp()
-const db = admin.firestore()
+initializeApp()
+const db = getFirestore()
 
 const SEARCH_POINTS = [
   { lat: 37.5208, lng: 126.9401 },
@@ -178,7 +179,7 @@ async function syncAllPlaces(): Promise<number> {
         lng,
         distance: calcDistance(lat, lng),
         isCustom: false,
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
       }
 
       if (place.placeType === 'restaurant') {
@@ -206,8 +207,8 @@ type RestaurantStatsData = {
   visited_count: number
   weekly_rank: number | null
   weekly_rank_change: number
-  created_at?: admin.firestore.FieldValue | admin.firestore.Timestamp
-  updated_at?: admin.firestore.FieldValue | admin.firestore.Timestamp
+  created_at?: FieldValue | Timestamp
+  updated_at?: FieldValue | Timestamp
 }
 
 const actionHashSalt = defineSecret('ACTION_HASH_SALT')
@@ -273,7 +274,7 @@ async function recordRestaurantAction(params: { restaurantId: string; actionType
       return { duplicate: true, stats: current }
     }
 
-    const now = admin.firestore.FieldValue.serverTimestamp()
+    const now = FieldValue.serverTimestamp()
     tx.create(actionRef, {
       restaurant_id: params.restaurantId,
       user_hash: params.userHash,
@@ -365,7 +366,7 @@ async function refreshRestaurantRankings() {
     })
     .sort((a, b) => b.score - a.score || b.visited - a.visited || b.want - a.want || a.id.localeCompare(b.id))
 
-  const now = admin.firestore.FieldValue.serverTimestamp()
+  const now = FieldValue.serverTimestamp()
   for (let i = 0; i < ranked.length; i += 450) {
     const batch = db.batch()
     ranked.slice(i, i + 450).forEach((item, localIndex) => {
@@ -521,8 +522,8 @@ export const opinionCreate = onCall(callOpts(), async (req) => {
     content: content.trim(),
     password: hash,
     hashed: 'bcrypt',
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
     isDeleted: false,
     editHistory: [],
   })
@@ -539,7 +540,7 @@ export const opinionDelete = onCall(callOpts(), async (req) => {
   if (!ok) throw new HttpsError('permission-denied', 'wrong password')
   await snap.ref.update({
     isDeleted: true,
-    deletedAt: admin.firestore.FieldValue.serverTimestamp(),
+    deletedAt: FieldValue.serverTimestamp(),
     deletedByMaster: masterCode.value() ? password === masterCode.value() : false,
   })
   return { success: true }
@@ -555,9 +556,9 @@ export const opinionEdit = onCall(callOpts(), async (req) => {
   if (!ok) throw new HttpsError('permission-denied', 'wrong password')
   await snap.ref.update({
     content: content.trim(),
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
     editedByMaster: masterCode.value() ? password === masterCode.value() : false,
-    editHistory: admin.firestore.FieldValue.arrayUnion({ content: data.content, editedAt: new Date().toISOString() }),
+    editHistory: FieldValue.arrayUnion({ content: data.content, editedAt: new Date().toISOString() }),
   })
   return { success: true }
 })
@@ -571,7 +572,7 @@ export const commentCreate = onCall(callOpts(), async (req) => {
     content: content.trim(),
     password: hash,
     hashed: 'bcrypt',
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    createdAt: FieldValue.serverTimestamp(),
     isDeleted: false,
   })
   return { id: ref.id }
@@ -587,7 +588,7 @@ export const commentDelete = onCall(callOpts(), async (req) => {
   if (!ok) throw new HttpsError('permission-denied', 'wrong password')
   await snap.ref.update({
     isDeleted: true,
-    deletedAt: admin.firestore.FieldValue.serverTimestamp(),
+    deletedAt: FieldValue.serverTimestamp(),
     deletedByMaster: masterCode.value() ? password === masterCode.value() : false,
   })
   return { success: true }
