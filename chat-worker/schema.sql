@@ -27,3 +27,9 @@ CREATE TABLE IF NOT EXISTS reads (
   reader TEXT PRIMARY KEY CHECK(reader IN ('PC','MJ')),
   message_id INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS visits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor TEXT NOT NULL CHECK(actor IN ('PC','MJ')),
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS visits_actor_at ON visits(actor,at);

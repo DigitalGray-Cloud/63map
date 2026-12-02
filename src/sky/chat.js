@@ -32,6 +32,9 @@ const replyBar = $('#chat-reply')
 let replyTarget = null
 let peerRead = 0, seenMax = 0, sentRead = 0, sendingRead = false
 const rowItems = new WeakMap()
+const visitsBox = $('#chat-visits')
+const visitDay = new Intl.DateTimeFormat('ko-KR',{timeZone:'UTC',month:'long',day:'numeric',weekday:'short'})
+let visitsShown = ''
 let tapCount = 0
 let lastTap = -Infinity
 const shortcut = /^\/pc\/?$/.test(location.pathname)
@@ -108,6 +111,9 @@ room.onclose = () => {
   sendingRead = false
   readObserver.disconnect()
   clearReply()
+  visitsShown = ''
+  visitsBox.hidden = true
+  visitsBox.open = false
   lastDay = ''
   if (viewer.open) viewer.close()
   photoObserver.disconnect()
@@ -256,10 +262,29 @@ async function sendRead() {
   } catch { /* retried below */ }
   finally { if (current===session) { sendingRead=false; if (seenMax>sentRead && room.open) setTimeout(sendRead,1000) } }
 }
+function markRead(mark) {
+  mark.className = 'chat-read'
+  mark.textContent = '읽음'
+  mark.title = '상대가 읽었어요'
+}
 function updateUnread() {
   for (const mark of messages.querySelectorAll('.chat-unread')) {
-    if (Number(mark.closest('.chat-row').dataset.id)<=peerRead) mark.remove()
+    if (Number(mark.closest('.chat-row').dataset.id)<=peerRead) markRead(mark)
   }
+}
+// PC only: how many times MJ entered the room on each day.
+function showVisits(visits) {
+  const key = JSON.stringify(visits ?? null)
+  if (key===visitsShown) return
+  visitsShown = key
+  visitsBox.hidden = !visits
+  if (!visits) return
+  const today = new Date(Date.now()+9*3600_000).toISOString().slice(0,10)
+  const label = day => visitDay.format(new Date(day+'T00:00:00Z'))
+  visitsBox.querySelector('summary').textContent = 'MJ 오늘 '+(visits.find(v => v.day===today)?.count ?? 0)+'번 접속'
+  const list = visitsBox.querySelector('ul')
+  list.replaceChildren(...visits.map(v => element('li',label(v.day)+' · '+v.count+'번')))
+  if (!visits.length) list.append(element('li','최근 7일 접속 기록이 없어요'))
 }
 function quoteText(item) { return item.text || (item.hasPhoto ? '사진' : '') }
 function setReply(item) {
@@ -369,9 +394,10 @@ function draw(items, previousDay) {
     }
     if (item.text) row.append(element('p',item.text))
     const meta = element('span','','chat-meta')
-    if (item.sender===actor && item.id>peerRead) {
+    if (item.sender===actor) {
       const unread = element('span','1','chat-unread')
       unread.title = '상대가 아직 읽지 않았어요'
+      if (item.id<=peerRead) markRead(unread)
       meta.append(unread)
     }
     meta.append(stamp)
@@ -390,6 +416,7 @@ async function sync() {
     const result = await api('list',{after:last || undefined})
     if (current.signal.aborted) return
     peerRead = Math.max(peerRead,result.peerRead || 0)
+    showVisits(result.visits)
     if (result.items.length) {
       const nearBottom = !last || scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<55
       if (!first) { first=result.items[0].id; older.hidden=!result.more }

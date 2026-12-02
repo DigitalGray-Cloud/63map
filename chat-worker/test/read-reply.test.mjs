@@ -23,6 +23,14 @@ test('read pointers and replies', async t => {
   const pc=(await (await call('login',{password:'second-test'})).json()).token
   const list=async token=>(await call('list',{},token)).json()
 
+  // PC sees MJ's entries per Korean day; MJ sees no such record.
+  const today=new Date(Date.now()+9*3600_000).toISOString().slice(0,10)
+  await call('login',{password:'first-test'})
+  await call('login',{password:'second-test'})
+  await call('login',{password:'wrong'})
+  assert.deepEqual((await list(pc)).visits,[{day:today,count:2}])
+  assert.equal((await list(mj)).visits,undefined)
+
   // Reading before any message exists is harmless.
   assert.equal((await call('read',{id:5},mj)).status,200)
   assert.equal((await list(pc)).peerRead,0)

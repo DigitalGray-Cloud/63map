@@ -43,6 +43,7 @@ async function handle(request, env) {
       env.DB.prepare('DELETE FROM attempts WHERE id=? AND (count<10 OR until<=?)').bind(id,now)
     ])
     if (state.results.length) return locked()
+    await env.DB.prepare('INSERT INTO visits(actor,at) VALUES(?,?)').bind(actor,now).run()
     return issueToken(crypto.randomUUID(),actor)
   }
   const token = (request.headers.get('Authorization')||'').match(/^Bearer (\d{13}\.[0-9a-f-]{36}\.(?:MJ|PC))\.([0-9a-f]{64})$/)
@@ -82,15 +83,19 @@ async function handle(request, env) {
   const cursor = body.after ?? body.before ?? 0
   if (!Number.isSafeInteger(cursor) || cursor<0) return new Response(null,{status:400})
   const query = body.after ? 'WHERE m.id>? ORDER BY m.id' : 'WHERE m.id<? ORDER BY m.id DESC'
-  const [{results},{results:[peer]}] = await env.DB.batch([
+  const [{results},{results:[peer]},visits] = await env.DB.batch([
     env.DB.prepare(`SELECT m.id,m.sender,m.text,m.at,EXISTS(SELECT 1 FROM photos WHERE message_id=m.id) AS hasPhoto,
       q.id AS replyId,q.sender AS replySender,substr(q.text,1,80) AS replyText,EXISTS(SELECT 1 FROM photos WHERE message_id=q.id) AS replyPhoto
       FROM messages m LEFT JOIN replies r ON r.message_id=m.id LEFT JOIN messages q ON q.id=r.reply_to `+query+' LIMIT 51').bind(cursor || Number.MAX_SAFE_INTEGER),
-    env.DB.prepare('SELECT message_id FROM reads WHERE reader=?').bind(actor==='PC' ? 'MJ' : 'PC')
+    env.DB.prepare('SELECT message_id FROM reads WHERE reader=?').bind(actor==='PC' ? 'MJ' : 'PC'),
+    // Only PC sees how often MJ entered, counted per Korean calendar day over the last week.
+    ...(actor==='PC' ? [env.DB.prepare(`SELECT date(at/1000+32400,'unixepoch') AS day,COUNT(*) AS count FROM visits
+      WHERE actor='MJ' AND at>=? GROUP BY day ORDER BY day DESC`).bind(now-8*86_400_000)] : [])
   ])
   const items = results.slice(0,50).map(({replyId,replySender,replyText,replyPhoto,...item}) =>
     replyId ? {...item,reply:{id:replyId,sender:replySender,text:replyText,hasPhoto:replyPhoto}} : item)
-  return Response.json({changes:[],items:body.after ? items : items.reverse(),more:results.length>50,peerRead:peer?.message_id ?? 0})
+  return Response.json({changes:[],items:body.after ? items : items.reverse(),more:results.length>50,peerRead:peer?.message_id ?? 0,
+    ...(visits ? {visits:visits.results.slice(0,7)} : {})})
 }
 
 export default {
