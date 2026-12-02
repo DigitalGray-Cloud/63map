@@ -28,6 +28,10 @@ const roomLifetime = 60_000
 let renewalTimer, lastRenewed, renewing = false
 let closeTimer, closesAt
 let reading = false
+const replyBar = $('#chat-reply')
+let replyTarget = null
+let peerRead = 0, seenMax = 0, sentRead = 0, sendingRead = false
+const rowItems = new WeakMap()
 let tapCount = 0
 let lastTap = -Infinity
 const shortcut = /^\/pc\/?$/.test(location.pathname)
@@ -100,6 +104,10 @@ room.onclose = () => {
   reading = false
   token = retry = null
   first = last = 0
+  peerRead = seenMax = sentRead = 0
+  sendingRead = false
+  readObserver.disconnect()
+  clearReply()
   lastDay = ''
   if (viewer.open) viewer.close()
   photoObserver.disconnect()
@@ -223,6 +231,101 @@ function openPhoto(img) {
   sizePhoto()
 }
 
+// A message counts as read once at least half of it (or half the view) was on screen while the page was visible.
+const readObserver = new IntersectionObserver(entries => {
+  if (document.hidden || !room.open) return
+  for (const {target,isIntersecting,intersectionRect,rootBounds,intersectionRatio} of entries) {
+    if (!isIntersecting || (intersectionRatio<.5 && intersectionRect.height<(rootBounds?.height ?? Infinity)*.5)) continue
+    target.dataset.seen='1'
+    readObserver.unobserve(target)
+    seenMax=Math.max(seenMax,Number(target.dataset.id))
+  }
+  sendRead()
+},{root:scroll,threshold:[.1,.5]})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !room.open) return
+  for (const row of messages.querySelectorAll('.chat-row:not([data-seen])')) { readObserver.unobserve(row); readObserver.observe(row) }
+})
+async function sendRead() {
+  if (sendingRead || seenMax<=sentRead || !token) return
+  const current=session, id=seenMax
+  sendingRead=true
+  try {
+    await api('read',{id})
+    if (current===session) sentRead=Math.max(sentRead,id)
+  } catch { /* retried below */ }
+  finally { if (current===session) { sendingRead=false; if (seenMax>sentRead && room.open) setTimeout(sendRead,1000) } }
+}
+function updateUnread() {
+  for (const mark of messages.querySelectorAll('.chat-unread')) {
+    if (Number(mark.closest('.chat-row').dataset.id)<=peerRead) mark.remove()
+  }
+}
+function quoteText(item) { return item.text || (item.hasPhoto ? '사진' : '') }
+function setReply(item) {
+  if (!actor) return
+  replyTarget=item
+  replyBar.querySelector('b').textContent=item.sender+'에게 답장'
+  replyBar.querySelector('span').textContent=quoteText(item)
+  replyBar.hidden=false
+  draft.focus()
+}
+function clearReply() {
+  replyTarget=null
+  replyBar.hidden=true
+}
+replyBar.querySelector('button').onclick=() => { clearReply(); draft.focus() }
+async function jumpTo(id) {
+  let row
+  for (let page=0; !(row=messages.querySelector(`.chat-row[data-id="${id}"]`)) && page<20 && !older.hidden; page++) {
+    if (!await loadOlder()) return
+  }
+  if (!row) { status.textContent='원래 메시지를 찾지 못했어요.'; return }
+  row.scrollIntoView({block:'center',behavior:'smooth'})
+  row.classList.remove('chat-flash')
+  void row.offsetWidth
+  row.classList.add('chat-flash')
+}
+let swipe = null, swallowClick = false
+messages.addEventListener('pointerdown', event => {
+  const row = event.target.closest('.chat-row')
+  if (!row || event.pointerType==='mouse' || !actor) return
+  swipe = {row,id:event.pointerId,x:event.clientX,y:event.clientY,dx:0,active:false}
+})
+messages.addEventListener('pointermove', event => {
+  if (!swipe || event.pointerId!==swipe.id) return
+  const dx = event.clientX-swipe.x, dy = event.clientY-swipe.y
+  if (!swipe.active) {
+    if (Math.abs(dy)>10 && Math.abs(dy)>=Math.abs(dx)) { swipe=null; return }
+    if (Math.abs(dx)<10) return
+    swipe.active=true
+    swipe.row.setPointerCapture(event.pointerId)
+    swipe.row.classList.add('chat-swiping')
+  }
+  const reached = Math.abs(swipe.dx)>=50
+  swipe.dx = Math.max(-72,Math.min(72,dx))
+  if (!reached && Math.abs(swipe.dx)>=50) navigator.vibrate?.(8)
+  swipe.row.style.transform=`translateX(${swipe.dx}px)`
+  swipe.row.style.setProperty('--reply-hint',String(Math.min(1,Math.abs(swipe.dx)/50)))
+})
+function endSwipe(event) {
+  if (!swipe || event.pointerId!==swipe.id) return
+  const {row,dx,active} = swipe
+  swipe=null
+  if (!active) return
+  swallowClick=true
+  setTimeout(() => { swallowClick=false })
+  row.classList.remove('chat-swiping')
+  row.style.transform=''
+  row.style.removeProperty('--reply-hint')
+  if (event.type==='pointerup' && Math.abs(dx)>=50) setReply(rowItems.get(row))
+}
+messages.addEventListener('pointerup', endSwipe)
+messages.addEventListener('pointercancel', endSwipe)
+messages.addEventListener('click', event => {
+  if (swallowClick) { event.stopPropagation(); event.preventDefault(); swallowClick=false }
+}, true)
+
 function draw(items, previousDay) {
   const fragment = document.createDocumentFragment()
   for (const item of items) {
@@ -231,10 +334,24 @@ function draw(items, previousDay) {
     previousDay = day
     const row = element('article','','chat-row')
     row.dataset.sender = item.sender
+    row.dataset.id = item.id
+    rowItems.set(row,item)
     const stamp = element('time',time.format(item.at))
     stamp.dateTime = new Date(item.at).toISOString()
     stamp.title = day+' '+stamp.textContent
     row.append(element('b',item.sender))
+    const replyButton = element('button','↩','chat-reply-button')
+    replyButton.type = 'button'
+    replyButton.setAttribute('aria-label',item.sender+'의 메시지에 답장')
+    replyButton.onclick = () => setReply(item)
+    row.append(replyButton)
+    if (item.reply) {
+      const quote = element('button','','chat-quote')
+      quote.type = 'button'
+      quote.append(element('b',item.reply.sender+'에게 답장'),element('span',quoteText(item.reply)))
+      quote.onclick = () => jumpTo(item.reply.id)
+      row.append(quote)
+    }
     if (item.hasPhoto) {
       const img = document.createElement('img')
       img.alt = item.sender+'의 사진'
@@ -251,7 +368,15 @@ function draw(items, previousDay) {
       photoObserver.observe(img)
     }
     if (item.text) row.append(element('p',item.text))
-    row.append(stamp)
+    const meta = element('span','','chat-meta')
+    if (item.sender===actor && item.id>peerRead) {
+      const unread = element('span','1','chat-unread')
+      unread.title = '상대가 아직 읽지 않았어요'
+      meta.append(unread)
+    }
+    meta.append(stamp)
+    row.append(meta)
+    readObserver.observe(row)
     fragment.append(row)
   }
   return fragment
@@ -264,6 +389,7 @@ async function sync() {
   try {
     const result = await api('list',{after:last || undefined})
     if (current.signal.aborted) return
+    peerRead = Math.max(peerRead,result.peerRead || 0)
     if (result.items.length) {
       const nearBottom = !last || scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<55
       if (!first) { first=result.items[0].id; older.hidden=!result.more }
@@ -272,11 +398,13 @@ async function sync() {
       lastDay=date.format(result.items.at(-1).at)
       if (nearBottom) scroll.scrollTop=scroll.scrollHeight
     }
+    updateUnread()
     if (status.textContent==='대화를 다시 연결하고 있어요.') status.textContent=''
   } catch { if (!current.signal.aborted) status.textContent='대화를 다시 연결하고 있어요.' }
   if (!current.signal.aborted && room.open) { reading=false; timer=setTimeout(sync,2200) }
 }
-older.onclick = async () => {
+async function loadOlder() {
+  if (older.disabled) return false
   older.disabled = true
   try {
     const {items,more} = await api('list',{before:first})
@@ -289,9 +417,11 @@ older.onclick = async () => {
     }
     older.hidden=!more
     scroll.scrollTop+=scroll.scrollHeight-height
-  } catch(e) {errorMessage(e)}
+    return true
+  } catch(e) { errorMessage(e); return false }
   finally {older.disabled=false}
 }
+older.onclick = loadOlder
 function setEmoji(open) {
   emojiTray.hidden=!open
   smile.setAttribute('aria-expanded',String(open))
@@ -391,7 +521,8 @@ compose.onsubmit = async event => {
   event.preventDefault()
   const text=draft.value.trim()
   if ((!text && !photo) || preparing || !actor || draft.readOnly) return
-  if (!retry || retry.text!==text || retry.photo!==photo) retry={id:crypto.randomUUID(),text,photo}
+  const replyTo=replyTarget?.id
+  if (!retry || retry.text!==text || retry.photo!==photo || retry.replyTo!==replyTo) retry={id:crypto.randomUUID(),text,photo,replyTo}
   draft.readOnly=true
   preview.querySelector('button').disabled=true
   attach.disabled=smile.disabled=compose.lastElementChild.disabled=true
@@ -399,6 +530,7 @@ compose.onsubmit = async event => {
   try {
     await api('send',retry)
     clearPhoto()
+    clearReply()
     draft.value=''
     retry=null
     status.textContent=''

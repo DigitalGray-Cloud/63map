@@ -1,0 +1,55 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { timingSafeEqual, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import worker from '../worker.js'
+
+test('read pointers and replies', async t => {
+  const sql = new DatabaseSync(':memory:')
+  t.after(() => sql.close())
+  sql.exec(readFileSync(new URL('../schema.sql',import.meta.url),'utf8'))
+  function prepare(query, bindings = []) {
+    const stmt=sql.prepare(query)
+    return {bind:(...args)=>prepare(query,args), first:()=>stmt.get(...bindings),
+      run:()=>stmt.run(...bindings), all:()=>({results:stmt.all(...bindings)})}
+  }
+  const env={DB:{prepare,batch:statements=>statements.map(s=>s.all())},
+    CHAT_CREDENTIALS:JSON.stringify({passwords:{MJ:'first-test',PC:'second-test'},key:'local-test-signing-key'})}
+  if (!crypto.subtle.timingSafeEqual) Object.defineProperty(crypto.subtle,'timingSafeEqual',{value:timingSafeEqual,configurable:true})
+  const call=(action,params={},token='')=>worker.fetch(new Request('https://board.test',{
+    method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify({action,...params})}),env)
+  const mj=(await (await call('login',{password:'first-test'})).json()).token
+  const pc=(await (await call('login',{password:'second-test'})).json()).token
+  const list=async token=>(await call('list',{},token)).json()
+
+  // Reading before any message exists is harmless.
+  assert.equal((await call('read',{id:5},mj)).status,200)
+  assert.equal((await list(pc)).peerRead,0)
+
+  assert.equal((await call('send',{id:randomUUID(),text:'hello'},pc)).status,200)
+  assert.equal((await call('send',{id:randomUUID(),text:'photo',photo:'/9j/AAAA'},pc)).status,200)
+  let state=await list(pc)
+  assert.equal(state.peerRead,0)
+  const [first,second]=state.items
+
+  // MJ reads the first message only; the pointer never passes the newest message or moves back.
+  await call('read',{id:first.id},mj)
+  assert.equal((await list(pc)).peerRead,first.id)
+  await call('read',{id:999},mj)
+  assert.equal((await list(pc)).peerRead,second.id)
+  await call('read',{id:first.id},mj)
+  assert.equal((await list(pc)).peerRead,second.id)
+  assert.equal((await list(mj)).peerRead,0)
+  assert.equal((await call('read',{id:'x'},mj)).status,400)
+
+  // Replies quote their original; a reply to a missing or later message stays a plain message.
+  assert.equal((await call('send',{id:randomUUID(),text:'answer',replyTo:second.id},mj)).status,200)
+  assert.equal((await call('send',{id:randomUUID(),text:'ghost',replyTo:999},mj)).status,200)
+  assert.equal((await call('send',{id:randomUUID(),text:'bad',replyTo:'1'},mj)).status,400)
+  state=await list(mj)
+  const [answer,ghost]=state.items.slice(2)
+  assert.deepEqual(answer.reply,{id:second.id,sender:'PC',text:'photo',hasPhoto:1})
+  assert.equal(ghost.reply,undefined)
+  assert.equal(first.reply,undefined)
+})

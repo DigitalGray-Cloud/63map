@@ -18,3 +18,12 @@ CREATE TRIGGER IF NOT EXISTS board_edit AFTER UPDATE OF text ON messages WHEN OL
 BEGIN INSERT INTO board_changes(message_id) VALUES(NEW.id); END;
 CREATE TRIGGER IF NOT EXISTS board_delete AFTER DELETE ON messages
 BEGIN INSERT INTO board_changes(message_id) VALUES(OLD.id); END;
+
+CREATE TABLE IF NOT EXISTS replies (
+  message_id INTEGER PRIMARY KEY REFERENCES messages(id),
+  reply_to INTEGER NOT NULL REFERENCES messages(id)
+);
+CREATE TABLE IF NOT EXISTS reads (
+  reader TEXT PRIMARY KEY CHECK(reader IN ('PC','MJ')),
+  message_id INTEGER NOT NULL
+);

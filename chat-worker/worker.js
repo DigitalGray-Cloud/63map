@@ -55,12 +55,23 @@ async function handle(request, env) {
     const photo = body.photo ?? ''
     if (typeof photo !== 'string' || photo.length > 700000 || (photo && !/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(photo))) return new Response(null,{status:400})
     if ((!text && !photo) || text.length>2000 || typeof body.id!=='string' || !/^[a-f0-9-]{36}$/.test(body.id)) return new Response(null,{status:400})
+    const replyTo = body.replyTo ?? null
+    if (replyTo!==null && (!Number.isSafeInteger(replyTo) || replyTo<1)) return new Response(null,{status:400})
     const nonce = sessionId+':'+body.id
-    const insert = env.DB.prepare('INSERT INTO messages(nonce,sender,text,at) VALUES(?,?,?,?) ON CONFLICT(nonce) DO NOTHING').bind(nonce,actor,text,now)
-    if (photo) {
-      const attachment = env.DB.prepare('INSERT OR IGNORE INTO photos(message_id,jpeg) SELECT id,? FROM messages WHERE nonce=?').bind(photo,nonce)
-      await env.DB.batch([insert,attachment])
-    } else await insert.run()
+    const statements = [env.DB.prepare('INSERT INTO messages(nonce,sender,text,at) VALUES(?,?,?,?) ON CONFLICT(nonce) DO NOTHING').bind(nonce,actor,text,now)]
+    if (photo) statements.push(env.DB.prepare('INSERT OR IGNORE INTO photos(message_id,jpeg) SELECT id,? FROM messages WHERE nonce=?').bind(photo,nonce))
+    // A reply may only point at an earlier message that exists.
+    if (replyTo) statements.push(env.DB.prepare('INSERT OR IGNORE INTO replies(message_id,reply_to) SELECT m.id,q.id FROM messages m JOIN messages q ON q.id=? AND q.id<m.id WHERE m.nonce=?').bind(replyTo,nonce))
+    await env.DB.batch(statements)
+    return Response.json({ok:true})
+  }
+  if (body.action === 'read') {
+    if (!Number.isSafeInteger(body.id) || body.id<1) return new Response(null,{status:400})
+    // The pointer only moves forward and never past the newest message.
+    await env.DB.prepare(`
+      INSERT INTO reads(reader,message_id) SELECT ?1,MIN(?2,MAX(id)) FROM messages WHERE id IS NOT NULL HAVING COUNT(*)>0
+      ON CONFLICT(reader) DO UPDATE SET message_id=MAX(message_id,excluded.message_id)
+    `).bind(actor,body.id).run()
     return Response.json({ok:true})
   }
   if (body.action === 'photo' && Number.isSafeInteger(body.id)) {
@@ -70,10 +81,16 @@ async function handle(request, env) {
   if (body.action !== 'list') return new Response(null,{status:400})
   const cursor = body.after ?? body.before ?? 0
   if (!Number.isSafeInteger(cursor) || cursor<0) return new Response(null,{status:400})
-  const query = body.after ? 'WHERE id>? ORDER BY id' : 'WHERE id<? ORDER BY id DESC'
-  const {results} = await env.DB.prepare('SELECT id,sender,text,at,EXISTS(SELECT 1 FROM photos WHERE message_id=messages.id) AS hasPhoto FROM messages '+query+' LIMIT 51').bind(cursor || Number.MAX_SAFE_INTEGER).all()
-  const items = results.slice(0,50)
-  return Response.json({changes:[],items:body.after ? items : items.reverse(),more:results.length>50})
+  const query = body.after ? 'WHERE m.id>? ORDER BY m.id' : 'WHERE m.id<? ORDER BY m.id DESC'
+  const [{results},{results:[peer]}] = await env.DB.batch([
+    env.DB.prepare(`SELECT m.id,m.sender,m.text,m.at,EXISTS(SELECT 1 FROM photos WHERE message_id=m.id) AS hasPhoto,
+      q.id AS replyId,q.sender AS replySender,substr(q.text,1,80) AS replyText,EXISTS(SELECT 1 FROM photos WHERE message_id=q.id) AS replyPhoto
+      FROM messages m LEFT JOIN replies r ON r.message_id=m.id LEFT JOIN messages q ON q.id=r.reply_to `+query+' LIMIT 51').bind(cursor || Number.MAX_SAFE_INTEGER),
+    env.DB.prepare('SELECT message_id FROM reads WHERE reader=?').bind(actor==='PC' ? 'MJ' : 'PC')
+  ])
+  const items = results.slice(0,50).map(({replyId,replySender,replyText,replyPhoto,...item}) =>
+    replyId ? {...item,reply:{id:replyId,sender:replySender,text:replyText,hasPhoto:replyPhoto}} : item)
+  return Response.json({changes:[],items:body.after ? items : items.reverse(),more:results.length>50,peerRead:peer?.message_id ?? 0})
 }
 
 export default {
