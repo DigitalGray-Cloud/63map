@@ -63,21 +63,6 @@ async function handle(request, env) {
     } else await insert.run()
     return Response.json({ok:true})
   }
-  if (body.action==='edit' || body.action==='delete') {
-    if (!Number.isSafeInteger(body.id) || body.id<1) return new Response(null,{status:400})
-    if (body.action==='edit') {
-      if (typeof body.text!=='string' || body.text.length>2000) return new Response(null,{status:400})
-      const text = body.text.trim()
-      const row = await env.DB.prepare(`UPDATE messages SET text=?1 WHERE id=?2 AND sender=?3
-        AND (?1<>'' OR EXISTS(SELECT 1 FROM photos WHERE message_id=?2)) RETURNING id`).bind(text,body.id,actor).first()
-      return row ? Response.json({ok:true}) : new Response(null,{status:404})
-    }
-    const [,deleted] = await env.DB.batch([
-      env.DB.prepare('DELETE FROM photos WHERE message_id IN (SELECT id FROM messages WHERE id=? AND sender=?)').bind(body.id,actor),
-      env.DB.prepare('DELETE FROM messages WHERE id=? AND sender=? RETURNING id').bind(body.id,actor)
-    ])
-    return deleted.results.length ? Response.json({ok:true}) : new Response(null,{status:404})
-  }
   if (body.action === 'photo' && Number.isSafeInteger(body.id)) {
     const row = await env.DB.prepare('SELECT jpeg FROM photos WHERE message_id=?').bind(body.id).first()
     return row ? Response.json(row) : new Response(null,{status:404})
@@ -86,16 +71,9 @@ async function handle(request, env) {
   const cursor = body.after ?? body.before ?? 0
   if (!Number.isSafeInteger(cursor) || cursor<0) return new Response(null,{status:400})
   const query = body.after ? 'WHERE id>? ORDER BY id' : 'WHERE id<? ORDER BY id DESC'
-  const since = body.since
-  if (since !== undefined && (!Number.isSafeInteger(since) || since<0)) return new Response(null,{status:400})
-  const revision = await env.DB.prepare('SELECT COALESCE(MAX(seq),0) AS value FROM board_changes').first()
-  const changes = since===undefined || since===revision.value ? [] : (await env.DB.prepare(`
-    SELECT c.seq,c.message_id AS id,m.text FROM board_changes c
-    LEFT JOIN messages m ON m.id=c.message_id WHERE c.seq>? AND c.seq<=? ORDER BY c.seq LIMIT 100
-  `).bind(since,revision.value).all()).results
   const {results} = await env.DB.prepare('SELECT id,sender,text,at,EXISTS(SELECT 1 FROM photos WHERE message_id=messages.id) AS hasPhoto FROM messages '+query+' LIMIT 51').bind(cursor || Number.MAX_SAFE_INTEGER).all()
   const items = results.slice(0,50)
-  return Response.json({changes,revision:changes.at(-1)?.seq ?? revision.value,items:body.after ? items : items.reverse(),more:results.length>50})
+  return Response.json({changes:[],items:body.after ? items : items.reverse(),more:results.length>50})
 }
 
 export default {

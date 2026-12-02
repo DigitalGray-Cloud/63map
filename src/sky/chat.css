@@ -53,8 +53,3 @@
 .photo-tools output{min-width:4ch;text-align:center}
 .photo-viewport{flex:1;min-height:0;overflow:auto;display:flex;overscroll-behavior:contain}
 .photo-viewport img{margin:auto;flex:none;height:auto;align-self:flex-start}
-
-.post-actions,.post-editor{display:flex;align-items:center;gap:5px}
-.post-editor{flex-wrap:wrap;max-width:100%}
-.post-editor textarea{width:100%;padding:7px;font:inherit}
-#chat-room .post-actions button{font-size:12px;padding:4px 7px}

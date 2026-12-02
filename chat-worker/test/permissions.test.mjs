@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import worker from '../worker.js'
 
-test('signed profiles own posts and attachments; email uses only the fixed notice', async t => {
+test('published posts and attachments are immutable; email uses only the fixed notice', async t => {
   const sql = new DatabaseSync(':memory:')
   t.after(() => sql.close())
   sql.exec(readFileSync(new URL('../schema.sql',import.meta.url),'utf8'))
@@ -34,12 +34,9 @@ test('signed profiles own posts and attachments; email uses only the fixed notic
   const target={id:message.id,sender:'MJ',text:'private edit'}
   for(const action of ['edit','delete']){
     assert.equal((await call(action,target)).status,401)
-    assert.equal((await call(action,target,pc.token)).status,404)
+    for (const token of [pc.token,mj.token]) assert.equal((await call(action,target,token)).status,400)
   }
   assert.equal((await call('photo',target,mj.token)).status,200)
-  assert.equal((await call('edit',target,mj.token)).status,200)
-  const poll=await (await call('list',{after:message.id,since:list.revision},pc.token)).json()
-  assert.equal(poll.changes[0].text,'private edit')
   const expected=readFileSync(new URL('./notice.txt',import.meta.url),'utf8').trimEnd()
   let recipient
   t.mock.method(globalThis,'fetch',async(url,options)=>{
@@ -52,9 +49,7 @@ test('signed profiles own posts and attachments; email uses only the fixed notic
     recipient=to
     assert.equal((await call('mail',{id:randomUUID(),sender:'MJ',text:'private edit',photo:'/9j/AAAA',to:'ignored'},token)).status,200)
   }
-  assert.equal((await call('delete',target,mj.token)).status,200)
-  assert.equal((await call('photo',target,pc.token)).status,404)
-  const final=await (await call('list',{since:poll.revision},pc.token)).json()
-  assert.equal(final.items.length,0)
-  assert.equal(final.changes[0].text,null)
+  const final=await (await call('list',{},pc.token)).json()
+  assert.deepEqual(final.items,[message])
+  assert.equal((await (await call('photo',target,pc.token)).json()).jpeg,'/9j/AAAA')
 })
