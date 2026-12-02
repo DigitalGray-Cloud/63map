@@ -36,7 +36,7 @@
     <header><button type="button" data-close aria-label="닫기">×</button></header>
     <form id="chat-login" novalidate><input name="password" type="password" aria-label="비밀번호" enterkeyhint="go" autocomplete="current-password" required></form>
     <section id="chat-panel" hidden>
-      <div class="chat-who"><label for="chat-sender">보내는 사람</label><select id="chat-sender"><option value="">선택하세요</option><option>PC</option><option>MJ</option></select><button type="button" id="chat-mail" disabled>메일 전송</button></div>
+      <div class="chat-who"><span>작성자 <strong id="chat-sender"></strong></span><button type="button" id="chat-mail" disabled>메일 전송</button></div>
       <div id="chat-scroll"><button id="chat-older" hidden>이전 대화 보기</button><div id="chat-messages"></div></div>
       <div id="chat-emojis" hidden aria-label="이모티콘 선택"></div>
       <div id="chat-preview" hidden><img alt="첨부할 사진"><button type="button" aria-label="사진 첨부 취소">×</button></div>

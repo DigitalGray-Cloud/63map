@@ -12,3 +12,9 @@ CREATE TABLE IF NOT EXISTS photos (
   message_id INTEGER PRIMARY KEY REFERENCES messages(id),
   jpeg TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS board_changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, message_id INTEGER NOT NULL);
+CREATE TRIGGER IF NOT EXISTS board_edit AFTER UPDATE OF text ON messages WHEN OLD.text<>NEW.text
+BEGIN INSERT INTO board_changes(message_id) VALUES(NEW.id); END;
+CREATE TRIGGER IF NOT EXISTS board_delete AFTER DELETE ON messages
+BEGIN INSERT INTO board_changes(message_id) VALUES(OLD.id); END;

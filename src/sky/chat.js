@@ -4,7 +4,7 @@ const $ = selector => document.querySelector(selector)
 const room = $('#chat-room')
 const login = $('#chat-login')
 const panel = $('#chat-panel')
-const sender = $('#chat-sender')
+let actor = '', revision
 const mail = $('#chat-mail')
 const mailRequests = new Map()
 let mailPending = false
@@ -110,7 +110,10 @@ room.onclose = () => {
   login.elements.password.readOnly = false
   login.elements.password.removeAttribute('aria-invalid')
   panel.hidden = true
-  sender.value = draft.value = status.textContent = ''
+  actor = draft.value = status.textContent = ''
+  $('#chat-sender').textContent=''
+  revision=undefined
+  mailRequests.clear()
   older.hidden = true
   older.disabled = false
   setEmoji(false)
@@ -155,8 +158,10 @@ login.onsubmit = async event => {
     login.hidden = true
     panel.hidden = false
     status.textContent = ''
-    sender.focus()
-    sender.onchange()
+    actor=result.actor
+    $('#chat-sender').textContent=actor
+    panel.dataset.sender=actor
+    updateComposer()
     sync()
   } catch (e) {
     if (room.open) { field.setAttribute('aria-invalid','true'); field.select() }
@@ -219,6 +224,69 @@ function openPhoto(img) {
   sizePhoto()
 }
 
+function setPostText(row,text) {
+  let paragraph=row.querySelector('.post-text')
+  if (!text) { paragraph?.remove(); return }
+  if (!paragraph) {
+    paragraph=element('p','','post-text')
+    row.querySelector('time').before(paragraph)
+  }
+  paragraph.textContent=text
+}
+function removePost(row) {
+  if (viewer.open && fullPhoto.src===row.querySelector('img')?.src) viewer.close()
+  const heading=row.previousElementSibling
+  row.remove()
+  if (heading?.matches('.chat-date') && !heading.nextElementSibling?.matches('article')) heading.remove()
+  lastDay=messages.lastElementChild?.dataset.day || ''
+}
+function postActions(row,item) {
+  const controls=element('div','','post-actions')
+  const edit=element('button','수정')
+  const erase=element('button','삭제')
+  controls.append(edit,erase)
+  row.append(controls)
+  function start(mode) {
+    controls.hidden=true
+    const form=document.createElement('form')
+    form.className='post-editor'
+    const editing=mode==='edit'
+    const input=document.createElement('textarea')
+    if (editing) {
+      input.value=row.querySelector('.post-text')?.textContent || ''
+      input.maxLength=2000
+      input.setAttribute('aria-label','글 수정')
+      form.append(input)
+    } else form.append(element('span',item.hasPhoto?'글과 첨부사진을 삭제할까요?':'글을 삭제할까요?'))
+    const save=element('button',editing?'저장':'삭제 확인')
+    const cancel=element('button','취소')
+    cancel.type='button'
+    function finish() { form.remove(); controls.hidden=false }
+    cancel.onclick=finish
+    form.append(save,cancel)
+    row.append(form)
+    if (editing) input.focus()
+    else cancel.focus()
+    form.onsubmit=async event=>{
+      event.preventDefault()
+      const text=input.value.trim()
+      if (editing && !text && !item.hasPhoto) { status.textContent='글 내용을 입력해 주세요.'; return }
+      if (save.disabled) return
+      save.disabled=cancel.disabled=true
+      input.readOnly=true
+      try {
+        await api(mode,editing?{id:item.id,text}:{id:item.id})
+        if (!row.isConnected) return
+        if (editing) setPostText(row,text)
+        else removePost(row)
+        finish()
+      } catch(error) { errorMessage(error) }
+      finally { save.disabled=cancel.disabled=input.readOnly=false }
+    }
+  }
+  edit.onclick=()=>start('edit')
+  erase.onclick=()=>start('delete')
+}
 function draw(items, previousDay) {
   const fragment = document.createDocumentFragment()
   for (const item of items) {
@@ -227,6 +295,8 @@ function draw(items, previousDay) {
     previousDay = day
     const row = element('article','','chat-row')
     row.dataset.sender = item.sender
+    row.dataset.id=item.id
+    row.dataset.day=day
     const stamp = element('time',time.format(item.at))
     stamp.dateTime = new Date(item.at).toISOString()
     stamp.title = day+' '+stamp.textContent
@@ -246,8 +316,9 @@ function draw(items, previousDay) {
       row.append(button)
       photoObserver.observe(img)
     }
-    if (item.text) row.append(element('p',item.text))
     row.append(stamp)
+    setPostText(row,item.text)
+    if (actor===item.sender) postActions(row,item)
     fragment.append(row)
   }
   return fragment
@@ -258,7 +329,7 @@ async function sync() {
   reading=true
   const current = session
   try {
-    const result = await api('list',last ? {after:last} : {})
+    const result = await api('list',{after:last || undefined,since:revision})
     if (current.signal.aborted) return
     if (result.items.length) {
       const nearBottom = !last || scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<55
@@ -268,6 +339,13 @@ async function sync() {
       lastDay=date.format(result.items.at(-1).at)
       if (nearBottom) scroll.scrollTop=scroll.scrollHeight
     }
+    for (const change of result.changes) {
+      const row=messages.querySelector('article[data-id="'+change.id+'"]')
+      if (!row) continue
+      if (change.text===null) removePost(row)
+      else setPostText(row,change.text)
+    }
+    revision=result.revision
     if (status.textContent==='대화를 다시 연결하고 있어요.') status.textContent=''
   } catch { if (!current.signal.aborted) status.textContent='대화를 다시 연결하고 있어요.' }
   if (!current.signal.aborted && room.open) { reading=false; timer=setTimeout(sync,2200) }
@@ -293,28 +371,27 @@ function setEmoji(open) {
   smile.setAttribute('aria-expanded',String(open))
 }
 mail.onclick = async () => {
-  const role = sender.value
+  const role = actor
   if (!role || mailPending) return
   const current = session
   if (!mailRequests.has(role)) mailRequests.set(role,crypto.randomUUID())
   mailPending = mail.disabled = true
   status.textContent = '메일 전송 중…'
   try {
-    const {recipient} = await api('mail',{sender:role,id:mailRequests.get(role)})
+    const {recipient} = await api('mail',{id:mailRequests.get(role)})
     mailRequests.delete(role)
     if (room.open && current===session) status.textContent = recipient+' 발송 접수 완료'
   } catch (error) {
     if (current===session) errorMessage(error)
   } finally {
     mailPending = false
-    mail.disabled = !sender.value
+    mail.disabled = !actor
   }
 }
-sender.onchange = () => {
-  mail.disabled = !sender.value || mailPending
-  panel.dataset.sender=sender.value
-  attach.disabled=draft.disabled=smile.disabled=compose.lastElementChild.disabled=!sender.value
-  if (sender.value) draft.focus()
+function updateComposer() {
+  mail.disabled = !actor || mailPending
+  attach.disabled=draft.disabled=smile.disabled=compose.lastElementChild.disabled=!actor
+  if (actor) draft.focus()
 }
 function clearPhoto() {
   fileInput.value=''
@@ -387,11 +464,11 @@ draft.onkeydown = event => {
 compose.onsubmit = async event => {
   event.preventDefault()
   const text=draft.value.trim()
-  if ((!text && !photo) || preparing || !sender.value || draft.readOnly) return
-  if (!retry || retry.text!==text || retry.sender!==sender.value || retry.photo!==photo) retry={id:crypto.randomUUID(),sender:sender.value,text,photo}
+  if ((!text && !photo) || preparing || !actor || draft.readOnly) return
+  if (!retry || retry.text!==text || retry.photo!==photo) retry={id:crypto.randomUUID(),text,photo}
   draft.readOnly=true
   preview.querySelector('button').disabled=true
-  attach.disabled=sender.disabled=smile.disabled=compose.lastElementChild.disabled=true
+  attach.disabled=smile.disabled=compose.lastElementChild.disabled=true
   setEmoji(false)
   try {
     await api('send',retry)
@@ -404,7 +481,7 @@ compose.onsubmit = async event => {
   } catch(e) {errorMessage(e)}
   finally {
     preview.querySelector('button').disabled=false
-    draft.readOnly=sender.disabled=false
-    sender.onchange()
+    draft.readOnly=false
+    updateComposer()
   }
 }

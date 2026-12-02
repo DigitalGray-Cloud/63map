@@ -8,9 +8,9 @@ const text = `현재 일부 서비스에 처리 요청이 집중되어, 시스�
 
 IT개발팀에서 시스템 부하와 배치 진행 상황을 확인하고 있습니다. 이미 접수된 요청은 다시 제출하지 않으셔도 됩니다. 작업이 끝나고 서비스가 정상적으로 동작하는 것을 확인하면 다시 안내드리겠습니다.`
 
-export async function sendNotice(env, body) {
-  if (!Object.hasOwn(recipients, body.sender) || typeof body.id !== 'string' ||
-      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(body.id)) {
+export async function sendNotice(env, actor, requestId) {
+  if (!Object.hasOwn(recipients, actor) || typeof requestId !== 'string' ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(requestId)) {
     return new Response(null, {status:400})
   }
   if (!env.RESEND_API_KEY) return new Response(null, {status:503})
@@ -20,12 +20,12 @@ export async function sendNotice(env, body) {
       headers:{
         Authorization:'Bearer '+env.RESEND_API_KEY,
         'Content-Type':'application/json',
-        'Idempotency-Key':'board-notice/'+body.sender+'/'+body.id,
+        'Idempotency-Key':'board-notice/'+actor+'/'+requestId,
       },
-      body:JSON.stringify({from:'noreply@63map.com', to:[recipients[body.sender]], subject, text}),
+      body:JSON.stringify({from:'noreply@63map.com', to:[recipients[actor]], subject, text}),
     })
     if (!result.ok || !(await result.json()).id) return new Response(null, {status:502})
-    return Response.json({recipient:recipients[body.sender]})
+    return Response.json({recipient:recipients[actor]})
   } catch {
     return new Response(null, {status:502})
   }
