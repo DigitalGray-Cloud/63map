@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "sync:pato": "cd ../pato && npm run build:63map && cd ../63map && rm -rf public/pato && cp -R ../pato/dist-63map/pato public/pato"
   },
   "dependencies": {
     "firebase": "^12.12.1",

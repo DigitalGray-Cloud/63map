@@ -12,6 +12,9 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  // 파토금지(/pato)는 63맵 서비스워커가 건드리지 않는다.
+  const url = new URL(e.request.url);
+  if (url.origin === location.origin && (url.pathname === '/pato' || url.pathname.startsWith('/pato/'))) return;
   e.respondWith(
     fetch(e.request).catch(() => caches.match(e.request))
   );

@@ -7,6 +7,14 @@
     ],
     "rewrites": [
       {
+        "source": "/pato",
+        "destination": "/pato/index.html"
+      },
+      {
+        "source": "/pato/**",
+        "destination": "/pato/index.html"
+      },
+      {
         "source": "/map/ranking",
         "destination": "/map/index.html"
       },
@@ -70,6 +78,24 @@
           {
             "key": "Content-Type",
             "value": "application/json"
+          }
+        ]
+      },
+      {
+        "source": "/pato/index.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/pato/config.js",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
           }
         ]
       }
