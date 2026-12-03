@@ -223,3 +223,17 @@ body[data-day] .backdrop {
 @media (prefers-reduced-motion: no-preference) {
   .game-island img { animation: castle-float 3.6s ease-in-out infinite; }
 }
+
+/* 파토금지 바로가기: 제목 아래, 모든 요일 공통 */
+.pato-island { display:grid; justify-items:center; width:clamp(96px,9vw,140px); margin-top:4px; color:#473156; text-decoration:none; border-radius:16px; pointer-events:auto; text-shadow:none; }
+.pato-island img { display:block; width:100%; height:auto; filter:drop-shadow(0 5px 5px #50376744); }
+.pato-island span { position:relative; margin-top:-10px; border-radius:12px; border:1px solid #ba9766; padding:3px 8px; background:#fff6dfee; white-space:nowrap; font:700 clamp(10px,1vw,14px) var(--site-font); transition:transform .25s; }
+.pato-island:is(:hover,:focus-visible) span { transform:translateY(-2px); }
+.pato-island:focus-visible { outline:2px solid #664673; outline-offset:2px; }
+@media(max-width:650px) {
+  .pato-island { width:clamp(70px,18vw,90px); margin-top:0; }
+  .pato-island span { font-size:10px; padding:1px 4px; margin-top:-6px; }
+}
+@media(max-height:600px) and (min-aspect-ratio:1/1) {
+  .pato-island { width:70px; margin-top:0; }
+}
