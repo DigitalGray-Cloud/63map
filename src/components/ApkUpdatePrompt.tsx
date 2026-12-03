@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-const APK_URL = 'https://63map.com/63map.apk'
+const APK_URL = 'https://map63-app.digitalgray1.workers.dev/63map.apk'
 
 type Map63Window = Window & {
   Map63App?: { openUpdate?: (url: string) => void }

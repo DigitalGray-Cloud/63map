@@ -11,6 +11,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # 저장소 Settings → Secrets 에 CLOUDFLARE_API_TOKEN 을 넣으면 새 APK가 다운로드 사이트에 자동으로 올라간다.
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 4e097b5e3fae503dec7cdfc6a0ab191e
 
     steps:
       - uses: actions/checkout@v4
@@ -66,11 +70,16 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --stacktrace
 
+      - name: Publish APK to the download site
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk app-download/public/63map.apk
+          cd app-download && npx -y wrangler@4 deploy
+
       - name: Deploy web to Firebase Hosting
         run: |
           npm ci && npm run build
           echo '{"version":${{ github.run_number }}}' > dist/apk-version.json
-          cp android/app/build/outputs/apk/release/app-release.apk dist/63map.apk
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

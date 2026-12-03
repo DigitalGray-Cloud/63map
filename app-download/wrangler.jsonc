@@ -1,0 +1,6 @@
+// 63맵 안드로이드 앱 다운로드 전용 사이트(map63-app). APK는 빌드 때 public/63map.apk 로 복사해서 올린다.
+{
+  "name": "map63-app",
+  "compatibility_date": "2026-11-29",
+  "assets": { "directory": "public" }
+}

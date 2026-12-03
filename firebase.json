@@ -125,23 +125,7 @@
             "value": "noindex, nofollow, noarchive, noai, noimageai"
           }
         ]
-      },
-      {
-        "source": "/63map.apk",
-        "headers": [
-          {
-            "key": "Content-Type",
-            "value": "application/vnd.android.package-archive"
-          },
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
-          }
-        ]
       }
-    ],
-    "predeploy": [
-      "[ -f dist/63map.apk ] || curl -sfL -o dist/63map.apk https://63map.com/63map.apk || true"
     ]
   },
   "functions": {
