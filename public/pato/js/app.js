@@ -127,6 +127,22 @@ async function mascot(slot, name) {
 }
 const mascotSlot = (lg) => h('span', { class: `mascot${lg ? ' mascot-lg' : ''}`, 'aria-hidden': 'true' });
 
+// ── 월간 파토맨: 'YYYY-MM-DD' 문자열의 월만 읽음(시차 영향 없음) ──
+const monthOf = (d) => Number(String(parseYmd(d) != null ? d : seoulToday()).slice(5, 7));
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function seasonSrc(month, confirmedJump) {
+  const mm = String(month).padStart(2, '0');
+  return `${BASE}/brand/monthly/${mm}${confirmedJump && month === 12 ? '-confirmed' : ''}.svg`;
+}
+// 스티커는 <img>로 불러 내부 ID·CSS를 격리. 자산이 없으면 기본 파토맨으로 복귀
+function setSeason(slot, month, { cls = '', jump = false } = {}) {
+  if (!slot) return;
+  const img = h('img', { src: seasonSrc(month, jump), alt: '', class: cls, decoding: 'async', draggable: 'false' });
+  img.addEventListener('error', () => { img.onerror = null; if (!img.src.endsWith('/brand/date-lock.svg')) img.src = `${BASE}/brand/date-lock.svg`; }, { once: true });
+  slot.classList.add('season');
+  slot.replaceChildren(img);
+}
+
 // ── 라우터 ───────────────────────────────────────────────
 let pollTimer = null;
 function route() {
@@ -159,6 +175,10 @@ function homePage() {
   const periodSum = h('div', { class: 'period-sum', 'aria-live': 'polite' });
   const memberIn = h('input', { class: 'input', id: 'f-member', maxlength: String(LIMITS.name), placeholder: '이름 입력 후 추가', autocomplete: 'off', enterkeyhint: 'done' });
   const chips = h('div', { class: 'chips', role: 'list', 'aria-label': '미리 넣은 멤버' });
+  const mail = h('input', { class: 'input', id: 'f-email', type: 'email', inputmode: 'email', autocomplete: 'email', placeholder: 'name@example.com', maxlength: String(LIMITS.email) });
+  const mailOk = h('input', { type: 'checkbox', id: 'f-consent' });
+  const mailConsent = h('label', { class: 'check', for: 'f-consent', hidden: true }, mailOk, h('span', { text: '날짜가 확정되면 이 주소로 안내 메일 1통 받기에 동의해요.' }));
+  mail.addEventListener('input', () => { mailConsent.hidden = !mail.value.trim(); });
 
   function endVal() { return customEnd.checked ? end.value : (parseYmd(start.value) != null ? addDays(start.value, 20) : ''); }
   function updateSum() {
@@ -173,6 +193,12 @@ function homePage() {
   [start, end].forEach((el) => el.addEventListener('change', updateSum));
   [customEnd, weekends].forEach((el) => el.addEventListener('change', () => { if (customEnd.checked && end.value < start.value) end.value = addDays(start.value, 20); updateSum(); }));
   start.addEventListener('input', updateSum);
+  // 개설 폼: 고른 시작일의 달 파토맨(FIG.01 자리)
+  const figMini = h('span', { class: 'fig-season' }), figBig = h('span', { class: 'fig-season' });
+  let shownMonth = 0;
+  const syncSeason = () => { const m = monthOf(start.value); if (m === shownMonth) return; shownMonth = m; setSeason(figMini, m); setSeason(figBig, m); };
+  ['input', 'change'].forEach((t) => start.addEventListener(t, syncSeason));
+  syncSeason();
 
   function renderChips() {
     fill(chips, ...f.members.map((n, i) => h('span', { class: 'chip', role: 'listitem' }, n,
@@ -201,6 +227,10 @@ function homePage() {
       h('label', { for: 'f-member' }, '멤버 ', h('span', { class: 'opt', text: '(선택 · 나중에 각자 이름을 써도 돼요)' })),
       h('div', { class: 'row' }, h('div', { class: 'grow' }, memberIn), h('button', { class: 'btn', type: 'button', onclick: addMember }, '추가')),
       chips),
+    h('div', { class: 'field' },
+      h('label', { for: 'f-email' }, '확정 알림 메일 ', h('span', { class: 'opt', text: '(선택 · 방장만)' })),
+      mail, mailConsent,
+      h('p', { class: 'hint', text: '날짜를 확정하면 이 주소로 메일이 가요. 다른 사람에게는 보이지 않고, 확정 30일 뒤 지워져요.' })),
     submit,
   );
   updateSum();
@@ -218,15 +248,18 @@ function homePage() {
     if (customEnd.checked && (parseYmd(ev) == null || ev < start.value)) problems.push(['f-end', '종료일이 시작일보다 빨라요.']);
     else if (customEnd.checked && daysBetween(start.value, ev) + 1 > LIMITS.maxDays) problems.push(['f-end', `기간은 최대 ${LIMITS.maxDays}일까지예요.`]);
     else if (!problems.length && datesInRange(start.value, ev, weekends.checked).length === 0) problems.push(['f-weekends', '이 기간에는 평일이 없어요. 주말 포함을 켜 주세요.']);
+    const em = mail.value.trim();
+    if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) problems.push(['f-email', '이메일 주소를 확인해 주세요.']);
+    else if (em && !mailOk.checked) problems.push(['f-consent', '메일을 받으려면 동의에 체크해 주세요.']);
     if (problems.length) return showErrors(problems);
     submit.disabled = true; submit.textContent = '만드는 중…';
     try {
-      const res = await api('POST', '/rooms', { title: t, start: start.value, end: customEnd.checked ? ev : undefined, weekends: weekends.checked, members: f.members });
+      const res = await api('POST', '/rooms', { title: t, start: start.value, end: customEnd.checked ? ev : undefined, weekends: weekends.checked, members: f.members, email: mail.value.trim() || undefined, consent: mailOk.checked });
       store.set(`pato:admin:${res.id}`, res.adminToken);
       sess.set(`pato:fresh:${res.id}`, res.adminToken);
       go(`/r/${res.id}`);
     } catch (err) {
-      const map = { title: 'f-title', start: 'f-start', end: customEnd.checked ? 'f-end' : 'f-start' };
+      const map = { title: 'f-title', start: 'f-start', end: customEnd.checked ? 'f-end' : 'f-start', email: 'f-email', consent: 'f-consent' };
       showErrors([[map[err.field] || 'f-title', err.message]]);
       submit.disabled = false; submit.textContent = '약속방 만들기';
     }
@@ -246,14 +279,14 @@ function homePage() {
             h('p', { class: 'kicker', text: '약속 편집부 / 창간호' }),
             h('h1', { class: 'display' }, '언제 한번,', h('br'), h('em', { text: '이번엔 날짜까지.' })),
             h('p', { class: 'lede', text: '못 가는 날만 모으면, 만나는 날이 남아요.' })),
-          h('div', { class: 'fig-mini', 'aria-hidden': 'true' }, h('img', { src: `${BASE}/brand/date-lock.svg`, alt: '', width: '108', height: '102' }))),
+          h('div', { class: 'fig-mini', 'aria-hidden': 'true' }, figMini)),
         form,
         h('ol', { class: 'steps' },
           h('li', {}, h('b', { text: '01' }), h('div', {}, h('h3', { text: '못 가는 날 찍기' }), h('p', { text: '링크를 받은 사람마다 안 되는 날만 눌러요.' }))),
           h('li', {}, h('b', { text: '02' }), h('div', {}, h('h3', { text: '남은 날 중 고르기' }), h('p', { text: '마감하면 남은 날에 선호표를 모아요.' }))),
           h('li', {}, h('b', { text: '03' }), h('div', {}, h('h3', { text: '날짜 잠그기' }), h('p', { text: '방장이 확정하면 그날로 잠가요.' }))))),
       h('figure', { class: 'figure' },
-        h('img', { src: `${BASE}/brand/date-lock.svg`, alt: '약속을 지키는 파토맨: 달력 모양 자물쇠 캐릭터', width: '680', height: '640' }),
+        h('span', { class: 'sr-only', text: '약속을 지키는 파토맨: 달력 모양 자물쇠 캐릭터' }), figBig,
         h('figcaption', { text: 'FIG. 01 / 파토맨' }))),
   );
 }
@@ -444,14 +477,18 @@ function renderRoom(S) {
   // 방 첫 입장 인사 (세션당 1회)
   if (r.stage !== 'confirmed') {
     const k = `pato:hello:${S.id}`;
-    if (!sess.get(k)) { sess.set(k, '1'); mascot(helloSlot, 'hello'); } else mascot(helloSlot, 'date-lock');
+    const month = monthOf(r.start);
+    if (!sess.get(k)) {
+      sess.set(k, '1'); mascot(helloSlot, 'hello');
+      setTimeout(() => { if (helloSlot.isConnected) setSeason(helloSlot, month); }, reduceMotion() ? 0 : 1100);
+    } else setSeason(helloSlot, month);
   }
-  if (S.justLocked) { S.justLocked = false; mascot(S.els.lockSlot, 'locked'); }
+  S.renderedRev = r.revision;
 }
 function refreshParts(S) {
   if (S.room.stage === 'collecting' && S.els.cal) { renderCalendar(S); renderSavebar(S); renderWho(S); }
   if (S.room.stage === 'preference' && S.els.voters) { renderVoters(S); renderPrefCal(S); }
-  if (S.room.stage === 'confirmed') { renderRoom(S); return; }
+  if (S.room.stage === 'confirmed') { if (S.renderedRev !== S.room.revision) renderRoom(S); return; }
   renderSide(S);
 }
 
@@ -551,7 +588,7 @@ function buildCollecting(S) {
     h('button', { class: 'btn', type: 'button', onclick: () => markAbsent(S) }, '이번 모임 불참'));
   const card = h('section', { class: 'card', 'aria-label': '내 응답' },
     E.who, quick,
-    h('div', { class: 'cal-head' }, h('h3', { id: 'cal-title', text: '못 가는 날' }), E.pickSlot, E.cnt),
+    h('div', { class: `cal-head${monthOf(S.room.start) === 12 ? ' snow' : ''}` }, h('h3', { id: 'cal-title', text: '못 가는 날' }), E.pickSlot, E.cnt),
     E.cal,
     legend([['background:var(--orange)', '내가 못 가는 날'], ['background:var(--card)', '숫자 = 못 가는 사람 수']]),
     E.status,
@@ -758,7 +795,7 @@ function renderPrefCal(S) {
     E.sum = h('div', { class: 'sum' });
     E.saveBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: () => savePrefs(S) });
     fill(E.prefArea, 
-      h('div', { class: 'cal-head', style: 'margin-top:16px' }, E.prefTitle, E.pickSlot, E.cnt),
+      h('div', { class: `cal-head${monthOf(S.room.start) === 12 ? ' snow' : ''}`, style: 'margin-top:16px' }, E.prefTitle, E.pickSlot, E.cnt),
       E.prefCal,
       legend([['background:var(--lime)', '좋은 날(★)'], ['background:repeating-linear-gradient(-45deg,var(--muted-cell) 0 3px,transparent 3px 6px)', '안 된다고 한 날'], ['background:var(--card)', '★숫자 = 추천 표수']]),
       E.status,
@@ -810,22 +847,28 @@ async function savePrefs(S) {
 function buildConfirmed(S) {
   const r = S.room;
   const st = S.agg.map.get(r.finalDate);
-  S.els.lockSlot = mascotSlot(true);
+  S.els.lockSlot = h('span', { class: 'mascot mascot-xl', 'aria-hidden': 'true' });
   const [, m, d] = r.finalDate.split('-').map(Number);
   const wrap = h('div', {},
     h('section', { class: 'final', 'aria-labelledby': 'final-h' },
       h('p', { class: 'kicker', text: 'CONFIRMED / 확정' }),
       h('h2', { id: 'final-h', text: '이 날짜, 잠갔습니다.' }),
+      h('p', { class: 'final-sub', text: '이 날짜로 확정되었습니다. 이제 날짜는 고를 수 없어요.' }),
       h('div', { class: 'big' }, S.els.lockSlot,
         h('div', {}, h('div', { class: 'date', text: `${m}월 ${d}일` }), h('div', { class: 'dow', text: `${r.finalDate.slice(0, 4)}년 · ${WD_LONG[weekday(r.finalDate)]}` }))),
       h('p', { class: 'time', text: `시간: ${r.finalTime || '시간 미정'}` }),
       st ? h('div', { class: 'meta' }, h('span', { text: `참석 가능 ${st.available}/${S.agg.responderCount}명` }), st.unavailableNames.length ? h('span', { text: `못 오는 사람: ${st.unavailableNames.join(', ')}` }) : h('span', { text: '응답자 전원 가능' })) : null),
-    h('p', { class: 'small', style: 'margin:14px 2px' }, '확정된 약속은 읽기 전용이에요. 링크로 들어오는 누구나 이 날짜를 볼 수 있어요.'),
+    h('p', { class: 'small', style: 'margin:14px 2px' }, '이 링크로 다시 들어와도 확정된 날짜가 보여요. 달력과 명단은 보기만 할 수 있어요.'),
     S.isAdmin ? buildMailbox(S) : null,
     h('section', { class: 'card', style: 'margin-top:20px', 'aria-label': '확정 달력' },
       h('div', { class: 'sec-title' }, h('h3', { text: '전체 달력' }), h('small', { text: 'READ ONLY' })),
       buildCalendar(S, { mode: 'readonly', label: '확정된 약속 달력' })));
-  if (!S.justLocked) queueMicrotask(() => mascot(S.els.lockSlot, 'date-lock'));
+  const fm = monthOf(r.finalDate);
+  const playKey = `pato:locked:${S.id}:${r.revision}`;
+  const play = S.justLocked && !sess.get(playKey) && !reduceMotion();
+  S.justLocked = false;
+  if (play) sess.set(playKey, '1');
+  setSeason(S.els.lockSlot, fm, play ? (fm === 12 ? { jump: true } : { cls: 'bow' }) : {});
   return wrap;
 }
 function buildMailbox(S) {
@@ -873,11 +916,12 @@ async function openConfirm(S, date) {
     const email = h('input', { class: 'input', id: 'cf-email', type: 'email', inputmode: 'email', autocomplete: 'email', placeholder: '선택 · name@example.com' });
     const consent = h('input', { type: 'checkbox', id: 'cf-consent' });
     const sTime = h('dd', { text: '시간 미정' });
-    const sMail = h('dd', { text: '받지 않음' });
+    const saved = S.notification && S.notification.recipient;
+    const sMail = h('dd', { text: saved ? `${saved} (방 만들 때 적은 주소)` : '받지 않음' });
     const err = h('div', { 'aria-live': 'assertive' });
     const ok = h('button', { class: 'btn btn-primary', type: 'submit' }, '이 날짜로 잠그기');
     time.addEventListener('input', () => { sTime.textContent = time.value.trim() || '시간 미정'; });
-    const upd = () => { sMail.textContent = email.value.trim() ? `${email.value.trim()} · ${consent.checked ? '발송 동의함' : '동의 필요'}` : '받지 않음'; };
+    const upd = () => { sMail.textContent = email.value.trim() ? `${email.value.trim()} · ${consent.checked ? '발송 동의함' : '동의 필요'}` : saved ? `${saved} (방 만들 때 적은 주소)` : '받지 않음'; };
     email.addEventListener('input', upd); consent.addEventListener('change', upd);
     const form = h('form', { class: 'dlg', novalidate: true },
       h('h2', { id: tid, text: '이 날짜로 확정할까요?' }),
@@ -887,7 +931,7 @@ async function openConfirm(S, date) {
         h('dt', { text: '참석 가능' }), h('dd', { text: `${st.available}/${S.agg.responderCount}명${st.unavailableNames.length ? ` (못 옴: ${st.unavailableNames.join(', ')})` : ''}` }),
         h('dt', { text: '알림 메일' }), sMail),
       h('div', { class: 'field' }, h('label', { for: 'cf-time' }, '시간 ', h('span', { class: 'opt', text: '(선택)' })), time),
-      h('div', { class: 'field' }, h('label', { for: 'cf-email' }, '확정 메일 받을 주소 ', h('span', { class: 'opt', text: '(선택 · 1곳)' })), email,
+      h('div', { class: 'field' }, h('label', { for: 'cf-email' }, saved ? '다른 주소로 받기 ' : '확정 메일 받을 주소 ', h('span', { class: 'opt', text: saved ? '(비워 두면 저장된 주소로)' : '(선택 · 1곳)' })), email,
         h('label', { class: 'check', for: 'cf-consent' }, consent, h('span', { text: '확정 안내 메일 1통 발송에 동의해요. 주소는 다른 사람에게 보이지 않고 30일 후 지워져요.' }))),
       h('p', { class: 'notice warn' }, '확정하면 모두에게 읽기 전용이 되고 되돌릴 수 없어요.'),
       err,
