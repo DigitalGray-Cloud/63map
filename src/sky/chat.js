@@ -1,5 +1,29 @@
 import './chat.css'
 
+// 챗 화면은 /pc 에서만 이 파일과 함께 만들어진다(첫 화면 HTML·코드에는 흔적을 남기지 않는다).
+document.querySelector('#loading').insertAdjacentHTML('beforebegin', `
+<button id="chat-key" type="button" aria-label="마카롱"><img src="/sky/fairy-macaron.png" width="40" height="20" alt=""></button>
+<dialog id="chat-room" aria-label="대화">
+  <header><button type="button" data-close aria-label="닫기">×</button></header>
+  <form id="chat-login" novalidate><input name="password" type="password" aria-label="비밀번호" enterkeyhint="go" autocomplete="current-password" required></form>
+  <section id="chat-panel" hidden>
+    <div class="chat-who"><span>작성자 <strong id="chat-sender"></strong></span><button type="button" id="chat-mail" disabled>메일 전송</button></div>
+    <details id="chat-visits" hidden><summary></summary><ul></ul></details>
+    <div id="chat-scroll"><button id="chat-older" hidden>이전 대화 보기</button><div id="chat-messages"></div></div>
+    <div id="chat-emojis" hidden aria-label="이모티콘 선택"></div>
+    <div id="chat-reply" hidden><div><b></b><span></span></div><button type="button" aria-label="답장 취소">×</button></div>
+    <div id="chat-preview" hidden><img alt="첨부할 사진"><button type="button" aria-label="사진 첨부 취소">×</button></div>
+    <input type="file" id="chat-file" accept="image/*" hidden>
+    <form id="chat-compose"><button type="button" id="chat-attach" aria-label="사진 첨부">📷</button><button type="button" id="chat-smile" aria-expanded="false" aria-controls="chat-emojis" aria-label="이모티콘">☺</button><textarea rows="1" maxlength="2000" aria-label="메시지" placeholder="메시지 입력"></textarea><button>전송</button></form>
+  </section>
+  <p id="chat-status" role="status"></p>
+</dialog>
+<dialog id="photo-viewer" aria-label="게시판 사진">
+  <div class="photo-tools"><button type="button" data-smaller aria-label="사진 축소">−</button><output>100%</output><button type="button" data-larger aria-label="사진 확대">+</button><button type="button" data-dismiss aria-label="사진 닫기" autofocus>×</button></div>
+  <div class="photo-viewport"><img alt=""></div>
+</dialog>
+`)
+
 const $ = selector => document.querySelector(selector)
 const room = $('#chat-room')
 const login = $('#chat-login')

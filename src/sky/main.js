@@ -1,4 +1,5 @@
-import './chat.js'
+// /pc 에서만 따로 불러온다.
+if (/^\/pc\/?$/.test(location.pathname)) import('./chat.js')
 import './cursor.js'
 import { createSparkleTrail } from './sparkles.js'
 import { week, seoulDay } from './week.js'

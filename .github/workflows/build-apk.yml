@@ -70,6 +70,7 @@ jobs:
         run: |
           npm ci && npm run build
           echo '{"version":${{ github.run_number }}}' > dist/apk-version.json
+          cp android/app/build/outputs/apk/release/app-release.apk dist/63map.apk
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

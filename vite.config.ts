@@ -13,5 +13,6 @@ function mapRoutes(server: Pick<ViteDevServer, 'middlewares'>) {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), { name: 'map-routes', configureServer: mapRoutes, configurePreviewServer: mapRoutes }],
-  build: { rolldownOptions: { input: ['index.html', 'map/index.html'] } },
+  // 나눠 불러오는 파일 이름에 기능 이름이 드러나지 않게 한다.
+  build: { rolldownOptions: { input: ['index.html', 'map/index.html'], output: { chunkFileNames: 'assets/[hash].js', assetFileNames: 'assets/[hash][extname]' } } },
 })
