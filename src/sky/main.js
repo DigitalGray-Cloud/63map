@@ -3,6 +3,7 @@ import './cursor.js'
 import { createSparkleTrail } from './sparkles.js'
 import { week, seoulDay } from './week.js'
 import { services } from './services.js'
+import './weather.js'
 
 const atlas = document.querySelector('#atlas')
 const fairy = document.querySelector('#fairy')

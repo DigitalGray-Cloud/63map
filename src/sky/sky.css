@@ -237,3 +237,23 @@ body[data-day] .backdrop {
 @media(max-height:600px) and (min-aspect-ratio:1/1) {
   .pato-island { width:70px; margin-top:0; }
 }
+
+/* 날씨 효과 */
+#weather { position:fixed; inset:0; width:100%; height:100%; z-index:7; pointer-events:none; }
+body:is([data-weather=sun],[data-weather=sunset]) #weather { mix-blend-mode:screen; }
+#weather-tint { position:fixed; inset:0; z-index:4; pointer-events:none; opacity:0; transition:opacity 1.2s, background 1.2s; }
+body[data-weather=snow] #weather-tint { opacity:1; background:linear-gradient(#dfe8f6 0%, #eef3fa00 60%); mix-blend-mode:soft-light; }
+body:is([data-weather=rain],[data-weather=sleet]) #weather-tint { opacity:1; background:linear-gradient(#5d6f8a66, #7a879a40); mix-blend-mode:multiply; }
+body[data-weather=sunset] #weather-tint { opacity:1; background:linear-gradient(100deg, #ff9a6a73 0%, #ff8fa84d 45%, #8a6fb840 100%); mix-blend-mode:multiply; }
+body[data-weather=stars] #weather-tint { opacity:1; background:linear-gradient(#1d2357cc 0%, #2b2f6a99 55%, #3a3a7a73 100%); mix-blend-mode:multiply; }
+#weather-options { display:flex; gap:4px; padding:3px; background:#fffbf2eb; border:1px solid #c5a872; border-radius:20px; }
+#weather-options button { border:0; border-radius:16px; padding:4px 10px; background:transparent; color:#50445a; font:500 13px var(--site-font); cursor:pointer; }
+#weather-options button[aria-pressed=true] { background:#60476d; color:white; }
+#weather-options button:focus-visible { outline:2px solid #664673; outline-offset:2px; }
+@media(max-width:650px) {
+  #weather-options button { padding:3px 8px; font-size:12px; }
+}
+/* 햇살·노을·별은 하늘 쪽(제목 아래)에, 눈·비는 화면 맨 앞(유리)에 */
+body:is([data-weather=sun],[data-weather=sunset],[data-weather=stars]) #weather { z-index:4; }
+body[data-weather=stars] .top { color:#f4eeff; text-shadow:0 1px 10px #1b1f4d; }
+body[data-weather=stars] .top small, body[data-weather=stars] .top p span, body[data-weather=stars] .top strong { color:#e9ddff; }

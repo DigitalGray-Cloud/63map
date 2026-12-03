@@ -26,3 +26,5 @@ backups/
 
 # Environment variables
 .env
+
+.wrangler/
