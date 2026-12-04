@@ -143,6 +143,36 @@ function setSeason(slot, month, { cls = '', jump = false } = {}) {
   slot.replaceChildren(img);
 }
 
+// ── 마감 시각(서울) · 캘린더 파일 ──
+const seoulLocal = (iso) => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(0, 16); // 'YYYY-MM-DDTHH:MM'
+const fmtDeadline = (iso) => { const l = seoulLocal(iso); return `${fmtShort(l.slice(0, 10))} ${l.slice(11)}`; };
+// '오후 7시', '저녁 7시 30분', '19:00' 같은 자유 입력에서 시각 추출. 못 읽으면 종일 일정
+function parseTime(s) {
+  const m = String(s || '').match(/(오전|오후|저녁|밤|아침|낮|점심|새벽)?\s*(\d{1,2})\s*(?::\s*(\d{2})|시\s*(?:(\d{1,2})\s*분|(반))?)/);
+  if (!m) return null;
+  let hh = +m[2]; const mm = m[3] ? +m[3] : m[4] ? +m[4] : m[5] ? 30 : 0;
+  if ((['오후', '저녁', '밤'].includes(m[1]) && hh < 12) || (['낮', '점심'].includes(m[1]) && hh < 6) || (!m[1] && !m[3] && hh < 8)) hh += 12;
+  return hh < 24 && mm < 60 ? [hh, mm] : null;
+}
+function downloadIcs(S) {
+  const r = S.room, url = roomUrl(S);
+  const esc = (t) => String(t).replace(/[\\;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
+  const tm = parseTime(r.finalTime);
+  const d = r.finalDate.replace(/-/g, '');
+  const utc = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const st = tm && Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6), tm[0] - 9, tm[1]);
+  const when = tm ? [`DTSTART:${utc(st)}`, `DTEND:${utc(st + 2 * 3600e3)}`] : [`DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${addDays(r.finalDate, 1).replace(/-/g, '')}`];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//63Map//pato//KO', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
+    `UID:${S.id}-${r.revision}@pato.63map.com`, `DTSTAMP:${utc(Date.now())}`, ...when, `SUMMARY:${esc(r.title)}`,
+    r.place ? `LOCATION:${esc(r.place)}` : null,
+    `DESCRIPTION:${esc([r.finalTime ? `시간: ${r.finalTime}` : '', r.memo || '', url].filter(Boolean).join('\n'))}`, `URL:${url}`,
+    'END:VEVENT', 'END:VCALENDAR'].filter(Boolean);
+  const a = h('a', { href: URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' })), download: `${r.title.replace(/[\\/:*?"<>|]/g, '')}.ics` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('캘린더 파일을 받았어요. 열면 내 캘린더에 추가돼요.');
+}
+
 // ── 라우터 ───────────────────────────────────────────────
 let pollTimer = null;
 function route() {
@@ -179,6 +209,7 @@ function homePage() {
   const mailOk = h('input', { type: 'checkbox', id: 'f-consent' });
   const mailConsent = h('label', { class: 'check', for: 'f-consent', hidden: true }, mailOk, h('span', { text: '날짜가 확정되면 이 주소로 안내 메일 1통 받기에 동의해요.' }));
   mail.addEventListener('input', () => { mailConsent.hidden = !mail.value.trim(); });
+  const deadline = h('input', { class: 'input', id: 'f-deadline', type: 'datetime-local', min: seoulLocal(new Date().toISOString()) });
 
   function endVal() { return customEnd.checked ? end.value : (parseYmd(start.value) != null ? addDays(start.value, 20) : ''); }
   function updateSum() {
@@ -224,7 +255,10 @@ function homePage() {
         h('label', { class: 'switch', for: 'f-custom' }, h('span', {}, '종료일 지정', h('br'), h('span', { class: 'opt', text: '끄면 3주' })), customEnd),
         h('label', { class: 'switch', for: 'f-weekends' }, h('span', {}, '주말 포함'), weekends))),
     endField,
-    h('details', { class: 'more' }, h('summary', {}, '멤버 미리 넣기 · 확정 알림 메일 ', h('span', { class: 'opt', text: '(선택)' })),
+    h('details', { class: 'more' }, h('summary', {}, '투표 마감 · 멤버 · 알림 메일 ', h('span', { class: 'opt', text: '(선택)' })),
+    h('div', { class: 'field' },
+      h('label', { for: 'f-deadline' }, '투표 마감 시각 ', h('span', { class: 'opt', text: '(선택)' })), deadline,
+      h('p', { class: 'hint', text: '이 시각이 지나면 1차(못 가는 날)가 자동으로 마감되고 선호 투표로 넘어가요.' })),
     h('div', { class: 'field' },
       h('label', { for: 'f-member' }, '멤버 ', h('span', { class: 'opt', text: '(선택 · 나중에 각자 이름을 써도 돼요)' })),
       h('div', { class: 'row' }, h('div', { class: 'grow' }, memberIn), h('button', { class: 'btn', type: 'button', onclick: addMember }, '추가')),
@@ -251,17 +285,18 @@ function homePage() {
     else if (customEnd.checked && daysBetween(start.value, ev) + 1 > LIMITS.maxDays) problems.push(['f-end', `기간은 최대 ${LIMITS.maxDays}일까지예요.`]);
     else if (!problems.length && datesInRange(start.value, ev, weekends.checked).length === 0) problems.push(['f-weekends', '이 기간에는 평일이 없어요. 주말 포함을 켜 주세요.']);
     const em = mail.value.trim();
+    if (deadline.value && seoulLocal(new Date().toISOString()) >= deadline.value) problems.push(['f-deadline', '마감 시각은 지금 이후로 정해 주세요.']);
     if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) problems.push(['f-email', '이메일 주소를 확인해 주세요.']);
     else if (em && !mailOk.checked) problems.push(['f-consent', '메일을 받으려면 동의에 체크해 주세요.']);
     if (problems.length) return showErrors(problems);
     submit.disabled = true; submit.textContent = '만드는 중…';
     try {
-      const res = await api('POST', '/rooms', { title: t, start: start.value, end: customEnd.checked ? ev : undefined, weekends: weekends.checked, members: f.members, email: mail.value.trim() || undefined, consent: mailOk.checked });
+      const res = await api('POST', '/rooms', { title: t, start: start.value, end: customEnd.checked ? ev : undefined, weekends: weekends.checked, members: f.members, email: mail.value.trim() || undefined, consent: mailOk.checked, deadline: deadline.value || undefined });
       store.set(`pato:admin:${res.id}`, res.adminToken);
       sess.set(`pato:fresh:${res.id}`, res.adminToken);
       go(`/r/${res.id}`);
     } catch (err) {
-      const map = { title: 'f-title', start: 'f-start', end: customEnd.checked ? 'f-end' : 'f-start', email: 'f-email', consent: 'f-consent' };
+      const map = { title: 'f-title', start: 'f-start', end: customEnd.checked ? 'f-end' : 'f-start', email: 'f-email', consent: 'f-consent', deadline: 'f-deadline' };
       showErrors([[map[err.field] || 'f-title', err.message]]);
       submit.disabled = false; submit.textContent = '약속방 만들기';
     }
@@ -410,7 +445,9 @@ async function inviteKakao(S) {
   const r = S.room;
   const confirmed = r?.stage === 'confirmed';
   const title = `[파토금지] ${r?.title || '약속방'}`;
-  const desc = confirmed ? '약속이 확정됐어요. 날짜 확인하기' : '안 되는 날만 찍어 주세요.';
+  const desc = confirmed
+    ? `확정: ${[`${fmtDate(r.finalDate)}(${WD[weekday(r.finalDate)]})`, r.finalTime, r.place].filter(Boolean).join(' · ')}`
+    : `안 되는 날만 찍어 주세요.${r?.stage === 'collecting' && r.deadline ? ` (${fmtDeadline(r.deadline)} 마감)` : ''}`;
   // 사용자 탭 이벤트 안에서 공식 공유 API 호출 (SDK가 미리 로드·초기화된 경우)
   if (CFG.kakaoJsKey && window.Kakao?.isInitialized?.() && window.Kakao.Share) {
     try {
@@ -467,7 +504,8 @@ function renderRoom(S) {
     h('div', { class: 'head-row' },
     h('ol', { class: 'stepper', 'aria-label': '진행 단계' }, steps.map((s, i) => h('li', { class: i < stageIdx ? 'done' : '', 'aria-current': i === stageIdx ? 'step' : null, text: s }))),
     h('button', { class: 'period-btn', type: 'button', disabled: r.stage === 'confirmed', 'aria-label': `약속 기간 ${periodLabel}${r.stage === 'confirmed' ? '' : ', 눌러서 수정'}`, onclick: () => editPeriod(S) },
-      h('span', { text: periodLabel }), r.stage !== 'confirmed' ? h('span', { class: 'pen', 'aria-hidden': 'true', text: '수정' }) : null)),
+      h('span', { text: periodLabel }), r.stage !== 'confirmed' ? h('span', { class: 'pen', 'aria-hidden': 'true', text: '수정' }) : null),
+    r.stage === 'collecting' && r.deadline ? h('span', { class: 'deadline', title: '이 시각에 1차가 자동 마감돼요' }, `⏰ ${fmtDeadline(r.deadline)} 마감`) : null),
     r.stage !== 'confirmed' ? h('div', { class: 'say' }, h('h2', { text: heads[r.stage] })) : null,
     r.stage !== 'confirmed' ? helloSlot : null,
   );
@@ -874,6 +912,9 @@ function buildConfirmed(S) {
       h('div', { class: 'big' }, S.els.lockSlot,
         h('div', {}, h('div', { class: 'date', text: `${m}월 ${d}일` }), h('div', { class: 'dow', text: `${r.finalDate.slice(0, 4)}년 · ${WD_LONG[weekday(r.finalDate)]}` }))),
       h('p', { class: 'time', text: `시간: ${r.finalTime || '시간 미정'}` }),
+      r.place ? h('p', { class: 'time', text: `장소: ${r.place}` }) : null,
+      r.memo ? h('p', { class: 'final-memo', text: r.memo }) : null,
+      h('button', { class: 'btn btn-ink btn-block', type: 'button', style: 'margin-top:14px', onclick: () => downloadIcs(S) }, '내 캘린더에 추가'),
       st ? h('div', { class: 'meta' }, h('span', { text: `참석 가능 ${st.available}/${S.agg.responderCount}명` }), st.unavailableNames.length ? h('span', { text: `못 오는 사람: ${st.unavailableNames.join(', ')}` }) : h('span', { text: '응답자 전원 가능' })) : null),
     h('p', { class: 'small', style: 'margin:14px 2px' }, '이 링크로 다시 들어와도 확정된 날짜가 보여요. 달력과 명단은 보기만 할 수 있어요.'),
     S.isAdmin ? buildMailbox(S) : null,
@@ -932,6 +973,8 @@ async function openConfirm(S, date) {
     const time = h('input', { class: 'input', id: 'cf-time', maxlength: String(LIMITS.time), placeholder: '예: 오후 7시 (비우면 시간 미정)', autocomplete: 'off' });
     const email = h('input', { class: 'input', id: 'cf-email', type: 'email', inputmode: 'email', autocomplete: 'email', placeholder: '선택 · name@example.com' });
     const consent = h('input', { type: 'checkbox', id: 'cf-consent' });
+    const place = h('input', { class: 'input', id: 'cf-place', maxlength: '40', placeholder: '예: 강남역 11번 출구 (선택)', autocomplete: 'off' });
+    const memo = h('input', { class: 'input', id: 'cf-memo', maxlength: '100', placeholder: '예: 예약자 하나 · 회비 3만 원 (선택)', autocomplete: 'off' });
     const sTime = h('dd', { text: '시간 미정' });
     const saved = S.notification && S.notification.recipient;
     const sMail = h('dd', { text: saved ? `${saved} (방 만들 때 적은 주소)` : '받지 않음' });
@@ -948,6 +991,8 @@ async function openConfirm(S, date) {
         h('dt', { text: '참석 가능' }), h('dd', { text: `${st.available}/${S.agg.responderCount}명${st.unavailableNames.length ? ` (못 옴: ${st.unavailableNames.join(', ')})` : ''}` }),
         h('dt', { text: '알림 메일' }), sMail),
       h('div', { class: 'field' }, h('label', { for: 'cf-time' }, '시간 ', h('span', { class: 'opt', text: '(선택)' })), time),
+      h('div', { class: 'field' }, h('label', { for: 'cf-place' }, '장소 ', h('span', { class: 'opt', text: '(선택)' })), place),
+      h('div', { class: 'field' }, h('label', { for: 'cf-memo' }, '메모 ', h('span', { class: 'opt', text: '(선택)' })), memo),
       h('div', { class: 'field' }, h('label', { for: 'cf-email' }, saved ? '다른 주소로 받기 ' : '확정 메일 받을 주소 ', h('span', { class: 'opt', text: saved ? '(비워 두면 저장된 주소로)' : '(선택 · 1곳)' })), email,
         h('label', { class: 'check', for: 'cf-consent' }, consent, h('span', { text: '확정 안내 메일 1통 발송에 동의해요. 주소는 다른 사람에게 보이지 않고 30일 후 지워져요.' }))),
       h('p', { class: 'notice warn' }, '확정하면 모두에게 읽기 전용이 되고 되돌릴 수 없어요.'),
@@ -960,7 +1005,7 @@ async function openConfirm(S, date) {
       if (ev && !consent.checked) { fill(err, h('p', { class: 'err', text: '메일을 받으려면 발송 동의에 체크해 주세요.' })); consent.focus(); return; }
       ok.disabled = true; ok.textContent = '잠그는 중…';
       try {
-        const res = await api('POST', `/rooms/${S.id}/confirm`, { date, time: time.value.trim(), email: ev, consent: consent.checked, revision: S.room.revision }, S.id);
+        const res = await api('POST', `/rooms/${S.id}/confirm`, { date, time: time.value.trim(), place: place.value.trim(), memo: memo.value.trim(), email: ev, consent: consent.checked, revision: S.room.revision }, S.id);
         close(res);
       } catch (e2) {
         if (e2.code === 'conflict') { await S.reload(); }
@@ -1035,7 +1080,7 @@ function renderSide(S) {
   // 단계 이동
   if (r.stage === 'collecting') {
     parts.push(h('section', { class: 'card stage-act', 'aria-label': '단계 이동' },
-      h('p', { class: 'small', style: 'margin:0', text: '응답이 다 모였나요? 마감은 누구나 할 수 있어요.' }),
+      h('p', { class: 'small', style: 'margin:0', text: r.deadline ? `${fmtDeadline(r.deadline)}에 자동 마감돼요. 먼저 마감해도 돼요.` : '응답이 다 모였나요? 마감은 누구나 할 수 있어요.' }),
       h('button', { class: 'btn btn-lime btn-block', type: 'button', onclick: () => closeRound(S) }, '1차 마감하고 선호 투표 열기')));
   } else if (r.stage === 'preference') {
     parts.push(h('section', { class: 'card stage-act', 'aria-label': '단계 이동' },
@@ -1069,6 +1114,7 @@ async function editPeriod(S) {
     const start = h('input', { class: 'input', type: 'date', id: 'pd-start', value: r.start });
     const end = h('input', { class: 'input', type: 'date', id: 'pd-end', value: r.end });
     const wk = h('input', { type: 'checkbox', id: 'pd-wk', role: 'switch', checked: r.weekends });
+    const dl = r.stage === 'collecting' ? h('input', { class: 'input', type: 'datetime-local', id: 'pd-dl', value: r.deadline ? seoulLocal(r.deadline) : '', min: seoulLocal(new Date().toISOString()) }) : null;
     const err = h('div', { 'aria-live': 'assertive' });
     const ok = h('button', { class: 'btn btn-primary', type: 'submit' }, '기간 저장');
     const form = h('form', { class: 'dlg', novalidate: true },
@@ -1077,9 +1123,10 @@ async function editPeriod(S) {
         h('div', { class: 'field' }, h('label', { for: 'pd-start', text: '시작일' }), start),
         h('div', { class: 'field' }, h('label', { for: 'pd-end', text: '종료일' }), end)),
       h('label', { class: 'switch', for: 'pd-wk' }, h('span', { text: '주말 포함' }), wk),
+      dl ? h('div', { class: 'field' }, h('label', { for: 'pd-dl' }, '1차 자동 마감 ', h('span', { class: 'opt', text: '(비우면 마감 없음)' })), dl) : null,
       err,
       h('div', { class: 'acts' }, h('button', { class: 'btn', type: 'button', onclick: () => close(false) }, '취소'), ok));
-    const send = async (acknowledge) => api('PATCH', `/rooms/${S.id}`, { start: start.value, end: end.value, weekends: wk.checked, revision: S.room.revision, acknowledge }, S.id);
+    const send = async (acknowledge) => api('PATCH', `/rooms/${S.id}`, { start: start.value, end: end.value, weekends: wk.checked, ...(dl ? { deadline: dl.value || null } : {}), revision: S.room.revision, acknowledge }, S.id);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       fill(err, );
@@ -1105,7 +1152,7 @@ async function editPeriod(S) {
     });
     return form;
   });
-  if (result) { await S.reload(); renderRoom(S); toast('기간을 바꿨어요.'); }
+  if (result) { await S.reload(); renderRoom(S); toast('기간·마감을 저장했어요.'); }
 }
 
 route();

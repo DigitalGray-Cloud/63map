@@ -467,3 +467,6 @@ html[data-theme="dark"] .cal-head.snow::before { background: radial-gradient(cir
   .cand { padding: 8px; grid-template-columns: 64px 1fr; }
   .cand .meter { display: none; }
 }
+.deadline { display: inline-flex; align-items: center; min-height: 32px; padding: 3px 10px; border: 2px solid var(--line); border-radius: 40px; background: var(--lime); color: #20211D; font-weight: 800; font-size: 13px; white-space: nowrap; }
+.final-memo { margin: 6px 0 0; font-weight: 700; white-space: pre-wrap; }
+@media (max-width: 560px) { .head-row { flex-wrap: wrap; } }
