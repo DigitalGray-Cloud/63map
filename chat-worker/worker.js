@@ -21,10 +21,12 @@ async function handle(request, env) {
   if (body.action === 'login') {
     const id = await sign(request.headers.get('CF-Connecting-IP') || 'local')
     const locked = () => new Response(null,{status:429})
-    if (!passwords?.PC || !passwords?.MJ || passwords.PC===passwords.MJ) return new Response(null,{status:503})
+    // CHAT_PC_PASSWORD, when set, replaces the PC password inside CHAT_CREDENTIALS.
+    const pcPassword = env.CHAT_PC_PASSWORD || passwords?.PC
+    if (!pcPassword || !passwords?.MJ || pcPassword===passwords.MJ) return new Response(null,{status:503})
     const input = typeof body.password==='string' && body.password.length<=256 ? body.password : ''
-    const masterPassword = env.CHAT_MASTER_PASSWORD && ![passwords.PC,passwords.MJ].includes(env.CHAT_MASTER_PASSWORD) ? env.CHAT_MASTER_PASSWORD : ''
-    const [submitted,pc,mj,pm] = await Promise.all([input,passwords.PC,passwords.MJ,masterPassword].map(sign))
+    const masterPassword = env.CHAT_MASTER_PASSWORD && ![pcPassword,passwords.MJ].includes(env.CHAT_MASTER_PASSWORD) ? env.CHAT_MASTER_PASSWORD : ''
+    const [submitted,pc,mj,pm] = await Promise.all([input,pcPassword,passwords.MJ,masterPassword].map(sign))
     const matches = digest => crypto.subtle.timingSafeEqual(encoder.encode(submitted),encoder.encode(digest))
     const [matchesPC,matchesMJ,matchesPM] = [matches(pc),matches(mj),!!masterPassword && matches(pm)]
     const role = matchesPC ? 'PC' : matchesMJ ? 'MJ' : matchesPM ? 'PM' : null

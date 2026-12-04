@@ -26,6 +26,11 @@ test('read pointers and replies', async t => {
   assert.deepEqual([pcLogin.actor,pcLogin.master,masterLogin.actor,masterLogin.master],['PC',false,'PC',true])
   const pc=masterLogin.token, plainPc=pcLogin.token
   const list=async token=>(await call('list',{},token)).json()
+  // CHAT_PC_PASSWORD overrides the stored PC password; the old one then no longer signs in as PC.
+  const overridden={...env,CHAT_PC_PASSWORD:'new-pc-test',CHAT_MASTER_PASSWORD:'second-test'}
+  const tryLogin=password=>worker.fetch(new Request('https://board.test',{method:'POST',body:JSON.stringify({action:'login',password})}),overridden).then(r=>r.json())
+  assert.deepEqual(await tryLogin('new-pc-test').then(r=>[r.actor,r.master]),['PC',false])
+  assert.deepEqual(await tryLogin('second-test').then(r=>[r.actor,r.master]),['PC',true])
 
   // Only the master sees MJ's entries per Korean day; plain PC and MJ get neither entries nor read pointers.
   const today=new Date(Date.now()+9*3600_000).toISOString().slice(0,10)
