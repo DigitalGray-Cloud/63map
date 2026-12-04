@@ -223,6 +223,8 @@ function homePage() {
   }
   [start, end].forEach((el) => el.addEventListener('change', updateSum));
   [customEnd, weekends].forEach((el) => el.addEventListener('change', () => { if (customEnd.checked && end.value < start.value) end.value = addDays(start.value, 20); updateSum(); }));
+  customEnd.addEventListener('change', () => { end.classList.toggle('attn', customEnd.checked); if (customEnd.checked) end.focus(); });
+  end.addEventListener('change', () => end.classList.remove('attn'));
   start.addEventListener('input', updateSum);
   // 개설 폼: 고른 시작일의 달 파토맨(FIG.01 자리)
   const figMini = h('span', { class: 'fig-season' }), figBig = h('span', { class: 'fig-season' });
@@ -634,15 +636,15 @@ function buildCollecting(S) {
       E.no = h('button', { class: 'btn btn-no btn-lg', type: 'button', onclick: () => { S.draft.set = new Set(S.agg.dates); S.draft.status = 'responded'; S.draft.dirty = true; saveResponse(S, 'responded'); } }, '안돼요'))
     : h('div', { class: 'quick', role: 'group', 'aria-label': '한 번에 고르기' },
       h('button', { class: 'btn btn-go', type: 'button', onclick: () => { S.draft.set.clear(); S.draft.status = 'responded'; touchDraft(S); } }, '다 돼요'),
-      h('button', { class: 'btn', type: 'button', onclick: () => { S.draft.set = new Set(S.agg.dates); S.draft.status = 'responded'; touchDraft(S); firstPick(S, E.pickSlot); } }, '다 안돼요'),
-      h('button', { class: 'btn btn-no', type: 'button', onclick: () => markAbsent(S) }, '이번 모임 불참'));
+      h('button', { class: 'btn btn-warn', type: 'button', onclick: () => { S.draft.set = new Set(S.agg.dates); S.draft.status = 'responded'; touchDraft(S); firstPick(S, E.pickSlot); } }, '다 안돼요'),
+      h('button', { class: 'btn btn-absent', type: 'button', onclick: () => markAbsent(S) }, '이번 모임 불참'));
   const card = h('section', { class: `card${one ? ' one-day' : ''}`, 'aria-label': '내 응답' },
     E.who, quick,
     h('div', { class: `cal-head${monthOf(S.room.start) === 12 ? ' snow' : ''}`, hidden: one }, h('h3', { id: 'cal-title', text: '못 가는 날' }), E.pickSlot, E.cnt),
-    one ? null : E.cal,
+    one ? null : h('div', { class: monthOf(S.room.start) === 12 ? 'snowy' : '' }, E.cal),
     one ? null : legend([['background:var(--orange)', '내가 못 가는 날'], ['background:var(--card)', '숫자 = 못 가는 사람 수']]),
-    E.status,
-    one ? null : h('div', { class: 'savebar' }, E.sum, E.saveBtn));
+    one ? E.status : null,
+    one ? null : h('div', { class: 'savebar' }, h('div', { class: 'sum-wrap' }, E.status, E.sum), E.saveBtn));
   renderWho(S); renderCalendar(S); renderSavebar(S);
   return card;
 }
@@ -683,6 +685,7 @@ function renderCalendar(S) {
     },
   }));
   S.els.cnt.textContent = `불가 ${d.status === 'absent' && !d.dirty ? 0 : d.set.size}일`;
+  S.els.cal.firstChild?.classList.toggle('all-ok', d.status === 'responded' && d.set.size === 0 && (d.dirty || !!d.memberId));
 }
 function renderSavebar(S) {
   const d = S.draft, E = S.els;
@@ -851,10 +854,9 @@ function renderPrefCal(S) {
     E.saveBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: () => savePrefs(S) });
     fill(E.prefArea, 
       h('div', { class: `cal-head${monthOf(S.room.start) === 12 ? ' snow' : ''}`, style: 'margin-top:16px' }, E.prefTitle, E.pickSlot, E.cnt),
-      E.prefCal,
+      h('div', { class: monthOf(S.room.start) === 12 ? 'snowy' : '' }, E.prefCal),
       legend([['background:var(--lime)', '좋은 날(★)'], ['background:repeating-linear-gradient(-45deg,var(--muted-cell) 0 3px,transparent 3px 6px)', '안 된다고 한 날'], ['background:var(--card)', '★숫자 = 추천 표수']]),
-      E.status,
-      h('div', { class: 'savebar' }, E.sum, E.saveBtn));
+      h('div', { class: 'savebar' }, h('div', { class: 'sum-wrap' }, E.status, E.sum), E.saveBtn));
   }
   E.prefTitle.textContent = `${m.name}님이 좋은 날`;
   const blocked = new Set(m.unavailable);
@@ -1075,6 +1077,16 @@ function renderSide(S) {
       return h('li', { class: cls, 'aria-label': `${m.name}, ${txt}` }, m.name, h('small', { text: txt }));
     })));
     roster.append(h('p', { class: 'roster-sum', text: `응답 ${agg.responderCount} · 불참 ${agg.absentCount} · 미응답 ${agg.pendingCount}${r.stage === 'collecting' ? ' · 이름을 누르면 고치기' : ''}` }));
+  }
+
+  // 휴대폰: 1차에서는 유력한 날·마감 버튼을 명단 띠에 함께(아래로 내릴 필요 없게)
+  side.classList.toggle('side-collecting', r.stage === 'collecting');
+  if (r.stage === 'collecting') {
+    roster.append(h('div', { class: 'mini' },
+      h('span', { class: 'mini-h', text: agg.responderCount ? '유력' : '아직 응답 없음' }),
+      agg.ranked.slice(0, 3).map((c, i) => h('span', { class: `mini-d${i === 0 ? ' top' : ''}`, title: c.unavailableNames.length ? `못 옴: ${c.unavailableNames.join(', ')}` : '응답자 전원 가능' },
+        `${+c.date.slice(5, 7)}/${+c.date.slice(8)} ${c.available}/${agg.responderCount}`)),
+      h('button', { class: 'btn btn-sm btn-lime', type: 'button', onclick: () => closeRound(S) }, '1차 마감')));
   }
 
   // 단계 이동
