@@ -7,8 +7,7 @@ document.querySelector('#loading').insertAdjacentHTML('beforebegin', `
   <header><button type="button" data-close aria-label="닫기">×</button></header>
   <form id="chat-login" novalidate><input name="password" type="password" aria-label="비밀번호" enterkeyhint="go" autocomplete="current-password" required></form>
   <section id="chat-panel" hidden>
-    <div class="chat-who"><span>작성자 <strong id="chat-sender"></strong></span><button type="button" id="chat-mail" disabled>메일 전송</button></div>
-    <details id="chat-visits" hidden><summary></summary><ul></ul></details>
+    <div class="chat-who"><span>작성자 <strong id="chat-sender"></strong></span><button type="button" id="chat-mail" disabled>메일 전송</button><span id="chat-visits" hidden></span></div>
     <div id="chat-scroll"><button id="chat-older" hidden>이전 대화 보기</button><div id="chat-messages"></div></div>
     <div id="chat-emojis" hidden aria-label="이모티콘 선택"></div>
     <div id="chat-reply" hidden><div><b></b><span></span></div><button type="button" aria-label="답장 취소">×</button></div>
@@ -57,7 +56,6 @@ let replyTarget = null
 let peerRead = 0, seenMax = 0, sentRead = 0, sendingRead = false
 const rowItems = new WeakMap()
 const visitsBox = $('#chat-visits')
-const visitDay = new Intl.DateTimeFormat('ko-KR',{timeZone:'UTC',month:'long',day:'numeric',weekday:'short'})
 let visitsShown = ''
 let tapCount = 0
 let lastTap = -Infinity
@@ -137,7 +135,6 @@ room.onclose = () => {
   clearReply()
   visitsShown = ''
   visitsBox.hidden = true
-  visitsBox.open = false
   lastDay = ''
   if (viewer.open) viewer.close()
   photoObserver.disconnect()
@@ -303,12 +300,14 @@ function showVisits(visits) {
   visitsShown = key
   visitsBox.hidden = !visits
   if (!visits) return
-  const today = new Date(Date.now()+9*3600_000).toISOString().slice(0,10)
-  const label = day => visitDay.format(new Date(day+'T00:00:00Z'))
-  visitsBox.querySelector('summary').textContent = 'MJ 오늘 '+(visits.find(v => v.day===today)?.count ?? 0)+'번 접속'
-  const list = visitsBox.querySelector('ul')
-  list.replaceChildren(...visits.map(v => element('li',label(v.day)+' · '+v.count+'번')))
-  if (!visits.length) list.append(element('li','최근 7일 접속 기록이 없어요'))
+  // 오늘·어제·그제(한국 날짜) 3일치. 기록이 없는 날은 0.
+  const days = [0,1,2].map(back => new Date(Date.now()+9*3600_000-back*86_400_000).toISOString().slice(0,10))
+  visitsBox.replaceChildren(element('b','MJ'), ...days.map(day => {
+    const cell = element('span', Number(day.slice(5,7))+'/'+Number(day.slice(8))+' ')
+    cell.append(element('strong', String(visits.find(v => v.day===day)?.count ?? 0)))
+    return cell
+  }))
+  visitsBox.title = 'MJ 로그인 횟수 (오늘 · 어제 · 그제)'
 }
 function quoteText(item) { return item.text || (item.hasPhoto ? '사진' : '') }
 function setReply(item) {
