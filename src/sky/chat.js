@@ -54,6 +54,8 @@ let reading = false
 const replyBar = $('#chat-reply')
 let replyTarget = null
 let peerRead = 0, seenMax = 0, sentRead = 0, sendingRead = false
+// 마스터로 들어왔을 때만 읽음 표시와 MJ 접속 횟수를 보여준다(서버도 마스터에게만 보낸다).
+let master = false
 const rowItems = new WeakMap()
 const visitsBox = $('#chat-visits')
 let visitsShown = ''
@@ -130,6 +132,7 @@ room.onclose = () => {
   token = retry = null
   first = last = 0
   peerRead = seenMax = sentRead = 0
+  master = false
   sendingRead = false
   readObserver.disconnect()
   clearReply()
@@ -193,6 +196,7 @@ login.onsubmit = async event => {
     panel.hidden = false
     status.textContent = ''
     actor=result.actor
+    master=result.master===true
     $('#chat-sender').textContent=actor
     panel.dataset.sender=actor
     updateComposer()
@@ -300,14 +304,14 @@ function showVisits(visits) {
   visitsShown = key
   visitsBox.hidden = !visits
   if (!visits) return
-  // 오늘·어제·그제(한국 날짜) 3일치. 기록이 없는 날은 0.
-  const days = [0,1,2].map(back => new Date(Date.now()+9*3600_000-back*86_400_000).toISOString().slice(0,10))
+  // 오늘부터 5일치(한국 날짜). 기록이 없는 날은 0.
+  const days = [0,1,2,3,4].map(back => new Date(Date.now()+9*3600_000-back*86_400_000).toISOString().slice(0,10))
   visitsBox.replaceChildren(element('b','MJ'), ...days.map(day => {
     const cell = element('span', Number(day.slice(5,7))+'/'+Number(day.slice(8))+' ')
     cell.append(element('strong', String(visits.find(v => v.day===day)?.count ?? 0)))
     return cell
   }))
-  visitsBox.title = 'MJ 로그인 횟수 (오늘 · 어제 · 그제)'
+  visitsBox.title = 'MJ 로그인 횟수 (최근 5일, 오늘부터)'
 }
 function quoteText(item) { return item.text || (item.hasPhoto ? '사진' : '') }
 function setReply(item) {
@@ -417,7 +421,7 @@ function draw(items, previousDay) {
     }
     if (item.text) row.append(element('p',item.text))
     const meta = element('span','','chat-meta')
-    if (item.sender===actor) {
+    if (master && item.sender===actor) {
       const unread = element('span','1','chat-unread')
       unread.title = '상대가 아직 읽지 않았어요'
       if (item.id<=peerRead) markRead(unread)

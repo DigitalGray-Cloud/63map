@@ -15,21 +15,34 @@ test('read pointers and replies', async t => {
       run:()=>stmt.run(...bindings), all:()=>({results:stmt.all(...bindings)})}
   }
   const env={DB:{prepare,batch:statements=>statements.map(s=>s.all())},
-    CHAT_CREDENTIALS:JSON.stringify({passwords:{MJ:'first-test',PC:'second-test'},key:'local-test-signing-key'})}
+    CHAT_CREDENTIALS:JSON.stringify({passwords:{MJ:'first-test',PC:'second-test'},key:'local-test-signing-key'}),
+    CHAT_MASTER_PASSWORD:'master-test'}
   if (!crypto.subtle.timingSafeEqual) Object.defineProperty(crypto.subtle,'timingSafeEqual',{value:timingSafeEqual,configurable:true})
   const call=(action,params={},token='')=>worker.fetch(new Request('https://board.test',{
     method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify({action,...params})}),env)
   const mj=(await (await call('login',{password:'first-test'})).json()).token
-  const pc=(await (await call('login',{password:'second-test'})).json()).token
+  const pcLogin=await (await call('login',{password:'second-test'})).json()
+  const masterLogin=await (await call('login',{password:'master-test'})).json()
+  assert.deepEqual([pcLogin.actor,pcLogin.master,masterLogin.actor,masterLogin.master],['PC',false,'PC',true])
+  const pc=masterLogin.token, plainPc=pcLogin.token
   const list=async token=>(await call('list',{},token)).json()
 
-  // PC sees MJ's entries per Korean day; MJ sees no such record.
+  // Only the master sees MJ's entries per Korean day; plain PC and MJ get neither entries nor read pointers.
   const today=new Date(Date.now()+9*3600_000).toISOString().slice(0,10)
   await call('login',{password:'first-test'})
   await call('login',{password:'second-test'})
   await call('login',{password:'wrong'})
   assert.deepEqual((await list(pc)).visits,[{day:today,count:2}])
-  assert.equal((await list(mj)).visits,undefined)
+  for (const token of [mj,plainPc]) {
+    const hidden=await list(token)
+    assert.equal(hidden.visits,undefined)
+    assert.equal(hidden.peerRead,undefined)
+  }
+  // A renewed master session stays master; a renewed PC session does not become one.
+  const renewedMaster=await (await call('activity',{},pc)).json()
+  assert.equal(renewedMaster.master,true)
+  assert.equal((await (await call('activity',{},plainPc)).json()).master,false)
+  assert.equal((await call('list',{},plainPc.replace('.PC.','.PM.'))).status,401)
 
   // Reading before any message exists is harmless.
   assert.equal((await call('read',{id:5},mj)).status,200)
@@ -48,7 +61,7 @@ test('read pointers and replies', async t => {
   assert.equal((await list(pc)).peerRead,second.id)
   await call('read',{id:first.id},mj)
   assert.equal((await list(pc)).peerRead,second.id)
-  assert.equal((await list(mj)).peerRead,0)
+  assert.equal((await list(mj)).peerRead,undefined)
   assert.equal((await call('read',{id:'x'},mj)).status,400)
 
   // Replies quote their original; a reply to a missing or later message stays a plain message.
