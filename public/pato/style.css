@@ -360,3 +360,110 @@ dialog::backdrop { background: rgba(20, 20, 15, .55); }
 .theme-btn .moon { display: block; } .theme-btn .sun { display: none; }
 html[data-theme="dark"] .theme-btn .moon { display: none; }
 html[data-theme="dark"] .theme-btn .sun { display: block; }
+
+/* ── 한 화면 맞춤 (2026-12) ── */
+.btn-go { background: #2DBE6C; color: #fff; border-color: #20211D; }
+.btn-no { background: #E8402F; color: #fff; border-color: #20211D; }
+.quick.q2 { grid-template-columns: 1fr 1fr; }
+.quick .btn-lg { min-height: 64px; font-size: 22px; }
+.quick .btn[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #20211D; transform: translate(2px, 2px); }
+.quick .btn[aria-pressed="true"]::before { content: "✓"; }
+.person.ok small { background: #2DBE6C; color: #fff; border-color: #20211D; }
+.person.no small { background: #E8402F; color: #fff; border-color: #20211D; }
+.head-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.head-row .stepper { margin: 0; }
+.room-head { padding: 12px 96px 2px 0; }
+.room-title { margin-bottom: 8px; }
+.say { margin: 8px 0 6px; justify-content: space-between; }
+.room-head { position: relative; padding-right: 96px; }
+.room-head > .mascot { position: absolute; right: 0; bottom: 0; width: 88px; height: 88px; }
+.season img.float { animation: floaty 2.6s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes floaty { 0%, 100% { transform: translateY(2px) rotate(-3deg); } 50% { transform: translateY(-4px) rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .season img.float { animation: none; } }
+.roster-top { margin: 0 0 12px; padding: 8px 10px; border: 2px solid var(--line); border-radius: var(--r); background: var(--card); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.roster-top h3 { margin: 0; font-size: 15px; font-weight: 900; white-space: nowrap; }
+.roster-top h3 small { font: 700 12px/1 var(--mono); color: var(--ink-2); }
+.roster-top .roster { flex: 1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.roster-top .roster li { flex: none; }
+.roster-top .person { min-height: 38px; padding: 4px 10px; }
+.roster-top .roster-sum { flex-basis: 100%; margin: 2px 0 0; font-size: 12px; }
+.roster-top > .small { margin: 0; }
+.cal .month { display: flex; align-items: baseline; gap: 8px; font-size: 13px; padding: 6px 2px 2px; }
+.cal .month b { font-size: 26px; font-weight: 900; letter-spacing: -0.04em; line-height: 1; }
+.cal .month span { font: 700 12px/1 var(--mono); color: var(--ink-2); }
+.cal .month.dec b { color: #2B6CB0; }
+html[data-theme="dark"] .cal .month.dec b { color: #9CC8F0; }
+/* 12월: 눈턱이 천천히 흘러가고 눈송이가 내림 */
+.cal-head.snow { overflow: visible; }
+.cal-head.snow::before { top: -10px; height: 12px; background: radial-gradient(ellipse 9px 8px at 50% 100%, #fff 0 99%, transparent 100%) 0 0 / 18px 12px repeat-x; filter: drop-shadow(0 -1px 0 #A9BCC9) drop-shadow(0 1px 0 #A9BCC9); animation: snowdrift 9s linear infinite; }
+.cal-head.snow::after { content: ""; position: absolute; inset: -6px 0 0; pointer-events: none; background-image: radial-gradient(circle, #fff 0 2.2px, rgba(130,155,175,.8) 2.4px 3px, transparent 3.2px), radial-gradient(circle, #fff 0 1px, rgba(150,170,185,.6) 1.2px 1.6px, transparent 1.8px); background-size: 44px 44px, 28px 28px; background-position: 0 0, 14px 9px; animation: snowfall 5s linear infinite; }
+@keyframes snowdrift { to { background-position: 18px 0; } }
+@keyframes snowfall { to { background-position: 10px 44px, 6px 37px; } }
+html[data-theme="dark"] .cal-head.snow::before { background: radial-gradient(circle at 50% 100%, #E6ECF0 0 5px, transparent 5.5px) 0 0 / 16px 9px repeat-x; filter: none; }
+@media (prefers-reduced-motion: reduce) { .cal-head.snow::before, .cal-head.snow::after { animation: none; } }
+.more { margin: 0 0 14px; border: 2px dashed var(--line); border-radius: 12px; padding: 10px 12px; }
+.more summary { font-weight: 800; cursor: pointer; min-height: 28px; }
+.more[open] summary { margin-bottom: 10px; }
+.sw2 { margin-top: 8px; gap: 8px; }
+.sw2 .switch { padding: 4px 0; font-size: 15px; }
+@media (max-width: 560px) {
+  main { padding-bottom: 40px; }
+  .masthead-in { min-height: 52px; padding-block: 6px; }
+  .hero { padding-top: 10px; gap: 10px; }
+  .display { font-size: clamp(28px, 8.2vw, 40px); }
+  .lede { font-size: 15px; margin-top: 6px; }
+  .kicker { margin-bottom: 6px; }
+  .fig-mini { width: 92px; }
+  .form-card { margin-top: 12px; padding: 14px; }
+  .form-head { padding-bottom: 6px; margin-bottom: 10px; }
+  .field { margin-bottom: 10px; }
+  .field > label, .label { margin-bottom: 4px; }
+  .input { min-height: 46px; }
+  .steps { margin-top: 14px; grid-template-columns: repeat(3, 1fr); }
+  .steps li { grid-template-columns: 1fr; gap: 2px; padding: 8px 6px; border-right: 1px solid var(--line); }
+  .steps li:last-child { border-right: 0; }
+  .steps b { font-size: 16px; } .steps h3 { font-size: 13px; } .steps p { display: none; }
+  .room-title { font-size: clamp(22px, 6.4vw, 30px); }
+  .stepper li { padding: 4px 8px; font-size: 11px; }
+  .period-btn { min-height: 32px; padding: 3px 10px; font-size: 13px; }
+  .say h2 { font-size: 19px; }
+  .room-head { padding-right: 78px; }
+  .room-head > .mascot { width: 74px; height: 74px; }
+  .stepper li:not([aria-current]) { display: none; }
+  .say { display: none; }
+  .head-row { flex-wrap: nowrap; }
+  .head-row .stepper { flex: none; }
+  .period-btn { white-space: nowrap; min-width: 0; overflow: hidden; }
+  .period-btn > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+  .input { min-height: 44px; }
+  .quick .btn { min-height: 42px; }
+  .quick .btn-lg { min-height: 60px; }
+  .day, .cal .void { min-height: 46px; }
+  .roster-top { padding: 6px 8px; margin-bottom: 8px; }
+  .roster-top .roster-sum { display: none; }
+  label[for="who-name"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .cal { gap: 5px; }
+  .cal .wd { padding: 0; }
+  .cal .month { padding: 2px 2px 0; }
+  .cal .month b { font-size: 22px; }
+  .kicker { display: none; }
+  .display { font-size: clamp(26px, 7.6vw, 36px); }
+  .fig-mini { width: 80px; }
+  .period-sum { padding: 6px 10px; font-size: 14px; gap: 6px; }
+  .form-head h2 { font-size: 16px; }
+  .more { padding: 6px 10px; margin-bottom: 10px; }
+  .steps li { padding: 6px; }
+  .card { padding: 14px; }
+  .whoami { padding: 6px 10px; }
+  #who-hint { display: none; }
+  .quick { margin: 10px 0; }
+  .cal-head { min-height: 38px; margin: 4px 0; }
+  .day { min-height: 50px; padding: 4px 2px; }
+  .cal .void { min-height: 50px; }
+  .legend { display: none; }
+  .savebar { margin: 10px -14px -14px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .layout { gap: 12px; }
+  .side .card { padding: 12px; }
+  .cand { padding: 8px; grid-template-columns: 64px 1fr; }
+  .cand .meter { display: none; }
+}

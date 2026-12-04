@@ -220,9 +220,11 @@ function homePage() {
     h('div', { class: 'field' }, h('label', { for: 'f-title' }, '약속 이름', titleCount), title),
     h('div', { class: 'field' }, h('label', { for: 'f-start', text: '시작일' }), start),
     h('div', { class: 'field' }, periodSum,
-      h('label', { class: 'switch', for: 'f-custom' }, h('span', {}, '종료일 직접 정하기', h('br'), h('span', { class: 'opt', text: '끄면 시작일부터 3주' })), customEnd),
-      h('label', { class: 'switch', for: 'f-weekends' }, h('span', {}, '주말 포함'), weekends)),
+      h('div', { class: 'grid2 sw2' },
+        h('label', { class: 'switch', for: 'f-custom' }, h('span', {}, '종료일 지정', h('br'), h('span', { class: 'opt', text: '끄면 3주' })), customEnd),
+        h('label', { class: 'switch', for: 'f-weekends' }, h('span', {}, '주말 포함'), weekends))),
     endField,
+    h('details', { class: 'more' }, h('summary', {}, '멤버 미리 넣기 · 확정 알림 메일 ', h('span', { class: 'opt', text: '(선택)' })),
     h('div', { class: 'field' },
       h('label', { for: 'f-member' }, '멤버 ', h('span', { class: 'opt', text: '(선택 · 나중에 각자 이름을 써도 돼요)' })),
       h('div', { class: 'row' }, h('div', { class: 'grow' }, memberIn), h('button', { class: 'btn', type: 'button', onclick: addMember }, '추가')),
@@ -230,7 +232,7 @@ function homePage() {
     h('div', { class: 'field' },
       h('label', { for: 'f-email' }, '확정 알림 메일 ', h('span', { class: 'opt', text: '(선택 · 방장만)' })),
       mail, mailConsent,
-      h('p', { class: 'hint', text: '날짜를 확정하면 이 주소로 메일이 가요. 다른 사람에게는 보이지 않고, 확정 30일 뒤 지워져요.' })),
+      h('p', { class: 'hint', text: '날짜를 확정하면 이 주소로 메일이 가요. 다른 사람에게는 보이지 않고, 확정 30일 뒤 지워져요.' }))),
     submit,
   );
   updateSum();
@@ -265,7 +267,7 @@ function homePage() {
     }
   });
   function showErrors(list) {
-    for (const [id] of list) document.getElementById(id)?.setAttribute('aria-invalid', 'true');
+    for (const [id] of list) { const el = document.getElementById(id); el?.setAttribute('aria-invalid', 'true'); const dt = el?.closest('details'); if (dt) dt.open = true; }
     fill(errs, h('div', { class: 'errsum', role: 'alert' }, h('h3', { text: `확인할 것 ${list.length}개` }),
       h('ul', {}, list.map(([id, msg]) => h('li', {}, h('a', { href: `#${id}`, onclick: (ev) => { ev.preventDefault(); document.getElementById(id)?.focus(); } }, msg))))));
     errs.focus();
@@ -457,21 +459,24 @@ function renderRoom(S) {
   const stageIdx = { collecting: 0, preference: 1, confirmed: 2 }[r.stage];
   const steps = ['1 못 가는 날', '2 선호 투표', '3 확정'];
   const periodLabel = `${fmtShort(r.start)} ~ ${fmtShort(r.end)} · ${r.weekends ? '주말 포함' : '평일만'}`;
-  const helloSlot = mascotSlot();
+  const helloSlot = mascotSlot(true);
   const heads = { collecting: '못 가는 날만 찍어 주세요.', preference: '남은 날 중 언제가 제일 좋아요?', confirmed: '약속이 확정됐어요.' };
 
   const head = h('section', { class: 'room-head' },
-    h('ol', { class: 'stepper', 'aria-label': '진행 단계' }, steps.map((s, i) => h('li', { class: i < stageIdx ? 'done' : '', 'aria-current': i === stageIdx ? 'step' : null, text: s }))),
     h('h1', { class: 'room-title', text: r.title }),
+    h('div', { class: 'head-row' },
+    h('ol', { class: 'stepper', 'aria-label': '진행 단계' }, steps.map((s, i) => h('li', { class: i < stageIdx ? 'done' : '', 'aria-current': i === stageIdx ? 'step' : null, text: s }))),
     h('button', { class: 'period-btn', type: 'button', disabled: r.stage === 'confirmed', 'aria-label': `약속 기간 ${periodLabel}${r.stage === 'confirmed' ? '' : ', 눌러서 수정'}`, onclick: () => editPeriod(S) },
-      h('span', { text: periodLabel }), r.stage !== 'confirmed' ? h('span', { class: 'pen', 'aria-hidden': 'true', text: '수정' }) : null),
-    r.stage !== 'confirmed' ? h('div', { class: 'say' }, h('h2', { text: heads[r.stage] }), helloSlot) : null,
+      h('span', { text: periodLabel }), r.stage !== 'confirmed' ? h('span', { class: 'pen', 'aria-hidden': 'true', text: '수정' }) : null)),
+    r.stage !== 'confirmed' ? h('div', { class: 'say' }, h('h2', { text: heads[r.stage] })) : null,
+    r.stage !== 'confirmed' ? helloSlot : null,
   );
 
   const primary = r.stage === 'collecting' ? buildCollecting(S) : r.stage === 'preference' ? buildPreference(S) : buildConfirmed(S);
   const side = h('aside', { class: 'side', 'aria-label': '집계와 명단' });
   S.els.side = side;
-  fill(main, head, h('div', { class: 'layout' }, h('div', {}, primary), side));
+  S.els.rosterBox = h('section', { class: 'roster-top', 'aria-labelledby': 'roster-h' });
+  fill(main, head, S.els.rosterBox, h('div', { class: 'layout' }, h('div', {}, primary), side));
   renderSide(S);
 
   // 방 첫 입장 인사 (세션당 1회)
@@ -480,8 +485,8 @@ function renderRoom(S) {
     const month = monthOf(r.start);
     if (!sess.get(k)) {
       sess.set(k, '1'); mascot(helloSlot, 'hello');
-      setTimeout(() => { if (helloSlot.isConnected) setSeason(helloSlot, month); }, reduceMotion() ? 0 : 1100);
-    } else setSeason(helloSlot, month);
+      setTimeout(() => { if (helloSlot.isConnected) setSeason(helloSlot, month, { cls: 'float' }); }, reduceMotion() ? 0 : 1100);
+    } else setSeason(helloSlot, month, { cls: 'float' });
   }
   S.renderedRev = r.revision;
 }
@@ -509,7 +514,7 @@ function buildCalendar(S, { mode, selected = new Set(), blocked = new Set(), onT
     const firstMonth = inWeek[0]?.slice(0, 7);
     if (firstMonth && firstMonth !== lastMonth) {
       const [y, m] = firstMonth.split('-').map(Number);
-      grid.append(h('div', { class: 'month', 'aria-hidden': 'true', text: `${y}년 ${m}월` }));
+      grid.append(h('div', { class: `month${m === 12 ? ' dec' : ''}`, 'aria-hidden': 'true' }, h('b', { text: `${m}월` }), h('span', { text: `${y}` })));
       lastMonth = firstMonth;
     }
     for (const ds of week) {
@@ -582,17 +587,24 @@ function buildCollecting(S) {
   E.sum = h('div', { class: 'sum' });
   E.saveBtn = h('button', { class: 'btn btn-primary', type: 'button', onclick: () => saveResponse(S, 'responded') });
   E.status = h('div', { class: 'status', role: 'status', 'aria-live': 'polite' });
-  const quick = h('div', { class: 'quick', role: 'group', 'aria-label': '한 번에 고르기' },
-    h('button', { class: 'btn', type: 'button', onclick: () => { S.draft.set.clear(); S.draft.status = 'responded'; touchDraft(S); } }, '다 돼요'),
-    h('button', { class: 'btn', type: 'button', onclick: () => { S.draft.set = new Set(S.agg.dates); S.draft.status = 'responded'; touchDraft(S); firstPick(S, E.pickSlot); } }, '다 안돼요'),
-    h('button', { class: 'btn', type: 'button', onclick: () => markAbsent(S) }, '이번 모임 불참'));
-  const card = h('section', { class: 'card', 'aria-label': '내 응답' },
+  const one = S.agg.dates.length === 1;
+  E.one = one;
+  // 하루짜리 번개: 달력 없이 돼요/안돼요 한 번에 저장
+  const quick = one
+    ? h('div', { class: 'quick q2', role: 'group', 'aria-label': `${fmtShort(S.agg.dates[0])} 되는지 고르기` },
+      E.yes = h('button', { class: 'btn btn-go btn-lg', type: 'button', onclick: () => { S.draft.set.clear(); S.draft.status = 'responded'; S.draft.dirty = true; saveResponse(S, 'responded'); } }, '돼요'),
+      E.no = h('button', { class: 'btn btn-no btn-lg', type: 'button', onclick: () => { S.draft.set = new Set(S.agg.dates); S.draft.status = 'responded'; S.draft.dirty = true; saveResponse(S, 'responded'); } }, '안돼요'))
+    : h('div', { class: 'quick', role: 'group', 'aria-label': '한 번에 고르기' },
+      h('button', { class: 'btn btn-go', type: 'button', onclick: () => { S.draft.set.clear(); S.draft.status = 'responded'; touchDraft(S); } }, '다 돼요'),
+      h('button', { class: 'btn', type: 'button', onclick: () => { S.draft.set = new Set(S.agg.dates); S.draft.status = 'responded'; touchDraft(S); firstPick(S, E.pickSlot); } }, '다 안돼요'),
+      h('button', { class: 'btn btn-no', type: 'button', onclick: () => markAbsent(S) }, '이번 모임 불참'));
+  const card = h('section', { class: `card${one ? ' one-day' : ''}`, 'aria-label': '내 응답' },
     E.who, quick,
-    h('div', { class: `cal-head${monthOf(S.room.start) === 12 ? ' snow' : ''}` }, h('h3', { id: 'cal-title', text: '못 가는 날' }), E.pickSlot, E.cnt),
-    E.cal,
-    legend([['background:var(--orange)', '내가 못 가는 날'], ['background:var(--card)', '숫자 = 못 가는 사람 수']]),
+    h('div', { class: `cal-head${monthOf(S.room.start) === 12 ? ' snow' : ''}`, hidden: one }, h('h3', { id: 'cal-title', text: '못 가는 날' }), E.pickSlot, E.cnt),
+    one ? null : E.cal,
+    one ? null : legend([['background:var(--orange)', '내가 못 가는 날'], ['background:var(--card)', '숫자 = 못 가는 사람 수']]),
     E.status,
-    h('div', { class: 'savebar' }, E.sum, E.saveBtn));
+    one ? null : h('div', { class: 'savebar' }, E.sum, E.saveBtn));
   renderWho(S); renderCalendar(S); renderSavebar(S);
   return card;
 }
@@ -611,14 +623,14 @@ function renderWho(S) {
       d.status === 'absent' ? h('p', { class: 'notice', style: 'margin-top:10px' }, '이번 모임 ', h('strong', { style: 'display:inline', text: '불참' }), '으로 저장돼 있어요. 날짜를 고르고 저장하면 참여로 바뀌어요.') : null);
     E.nameInput = null;
   } else {
-    const inp = E.nameInput || h('input', { class: 'input', id: 'who-name', maxlength: String(LIMITS.name), placeholder: '예: 하나', autocomplete: 'off', enterkeyhint: 'done' });
+    const inp = E.nameInput || h('input', { class: 'input', id: 'who-name', maxlength: String(LIMITS.name), placeholder: '내 이름 (예: 하나)', autocomplete: 'off', enterkeyhint: 'done' });
     inp.oninput = () => { inp.removeAttribute('aria-invalid'); E.nameErr.textContent = ''; };
     E.nameInput = inp;
     E.nameErr = E.nameErr || h('p', { class: 'err', id: 'who-err', 'aria-live': 'assertive' });
     inp.setAttribute('aria-describedby', 'who-err who-hint');
     fill(E.who, h('div', { class: 'field', style: 'margin:0' },
       h('label', { for: 'who-name', text: '내 이름' }), inp, E.nameErr,
-      h('p', { class: 'hint', id: 'who-hint', text: S.room.members.length ? '이미 명단에 있으면 오른쪽(아래) 명단에서 이름을 눌러 주세요.' : '첫 응답이에요! 이름을 쓰고 못 가는 날을 눌러 주세요.' })));
+      h('p', { class: 'hint', id: 'who-hint', text: S.room.members.length ? '이미 명단에 있으면 위 명단에서 이름을 눌러 주세요.' : E.one ? '첫 응답이에요! 이름을 쓰고 돼요·안돼요를 눌러 주세요.' : '첫 응답이에요! 이름을 쓰고 못 가는 날을 눌러 주세요.' })));
   }
 }
 function renderCalendar(S) {
@@ -639,6 +651,11 @@ function renderSavebar(S) {
   const n = d.set.size;
   fill(E.sum, d.status === 'absent' && !d.dirty ? '불참으로 저장됨' : n === 0 ? '못 가는 날 없음 · 다 돼요' : `못 가는 날 ${n}일 선택`);
   E.saveBtn.textContent = d.memberId ? '수정 완료' : '저장';
+  if (E.one) {
+    const saved = d.memberId && !d.dirty && d.status === 'responded';
+    E.yes.setAttribute('aria-pressed', String(saved && d.set.size === 0));
+    E.no.setAttribute('aria-pressed', String(saved && d.set.size > 0));
+  }
 }
 function setStatus(S, kind, text, mascotName) {
   const el = S.els.status;
@@ -992,16 +1009,18 @@ function renderSide(S) {
     parts.push(cands);
   }
 
-  // 명단
-  const roster = h('section', { class: 'card', 'aria-labelledby': 'roster-h' },
-    h('div', { class: 'sec-title' }, h('h3', { id: 'roster-h', text: '명단' }), h('small', { text: `${r.members.length}명` })));
+  // 명단: 화면 맨 위 띠
+  const roster = S.els.rosterBox;
+  fill(roster, h('h3', { id: 'roster-h' }, '명단 ', h('small', { text: `${r.members.length}명` })));
   if (!r.members.length) roster.append(h('p', { class: 'small', text: '아직 아무도 없어요. 첫 번째로 응답해 보세요.' }));
   else {
+    const one = S.agg.dates.length === 1;
     roster.append(h('ul', { class: 'roster' }, r.members.map((m) => {
       const txt = m.status === 'absent' ? '불참' : m.status === 'pending' ? '미응답'
         : r.stage === 'preference' ? (m.preferences.length ? `✓ ★${m.preferences.length}` : `불가 ${m.unavailable.length}일`)
-          : m.unavailable.length ? `불가 ${m.unavailable.length}일` : '다 돼요';
-      const cls = `person st-${m.status}${m.id === S.me ? ' me' : ''}${r.stage === 'preference' && m.preferences.length ? ' voted' : ''}`;
+          : one ? (m.unavailable.length ? '안돼요' : '돼요') : m.unavailable.length ? `불가 ${m.unavailable.length}일` : '다 돼요';
+      const ok = m.status === 'responded' && !m.unavailable.length ? ' ok' : m.status === 'absent' || (one && m.unavailable.length) ? ' no' : '';
+      const cls = `person st-${m.status}${ok}${m.id === S.me ? ' me' : ''}${r.stage === 'preference' && m.preferences.length ? ' voted' : ''}`;
       if (r.stage === 'collecting') {
         return h('li', {}, h('button', { class: cls, type: 'button', 'aria-pressed': String(S.draft?.memberId === m.id), 'aria-label': `${m.name}, ${txt}. 눌러서 응답 고치기`, onclick: () => startEdit(S, m.id) }, m.name, h('small', { text: txt })));
       }
@@ -1010,10 +1029,8 @@ function renderSide(S) {
       }
       return h('li', { class: cls, 'aria-label': `${m.name}, ${txt}` }, m.name, h('small', { text: txt }));
     })));
-    roster.append(h('p', { class: 'roster-sum', text: `응답 ${agg.responderCount} · 불참 ${agg.absentCount} · 미응답 ${agg.pendingCount}` }));
-    if (r.stage === 'collecting') roster.append(h('p', { class: 'small', text: '이름을 누르면 그 응답을 고치거나 지울 수 있어요. 누구나 대신 고칠 수 있으니 확인하고 바꿔 주세요.' }));
+    roster.append(h('p', { class: 'roster-sum', text: `응답 ${agg.responderCount} · 불참 ${agg.absentCount} · 미응답 ${agg.pendingCount}${r.stage === 'collecting' ? ' · 이름을 누르면 고치기' : ''}` }));
   }
-  parts.push(roster);
 
   // 단계 이동
   if (r.stage === 'collecting') {
