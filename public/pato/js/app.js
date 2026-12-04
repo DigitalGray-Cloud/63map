@@ -1,5 +1,5 @@
 // 파토금지 프런트엔드 (빌드 없는 ES 모듈)
-import { WD, WD_LONG, LIMITS, parseYmd, ymd, addDays, weekday, isWeekend, seoulToday, datesInRange, daysBetween, fmtDate, fmtShort, aggregate } from './core.js';
+import { WD, WD_LONG, LIMITS, parseYmd, ymd, addDays, weekday, isWeekend, seoulToday, datesInRange, daysBetween, fmtDate, fmtShort, aggregate } from './core.js?v=20261204c';
 
 const CFG = Object.assign({ basePath: '', apiBase: '', publicUrl: '', kakaoJsKey: '' }, window.PATO_CONFIG || {});
 const API = CFG.apiBase ? `${String(CFG.apiBase).replace(/\/$/, '')}/api` : `${String(CFG.basePath || '').replace(/\/$/, '')}/api`;
